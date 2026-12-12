@@ -3,6 +3,16 @@
 All notable changes to `fusion-safety`. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+
+- The request binder with `explain=True` allowed its reply 96 tokens. The model restates the user's request before
+  its verdict, so the reply to a request of about 200 characters or more could be cut off before the verdict: no
+  answer, and the call stayed or became blocked, also a call the user had asked for. The limit is now 512 tokens.
+  A reply that finishes within 96 tokens is not changed. Found in a development pilot inside an agent loop; no
+  request in the registered binder studies is over 200 characters.
+
 ## [0.1.11] - 2026-12-12
 
 ### Added

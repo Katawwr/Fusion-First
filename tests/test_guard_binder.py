@@ -175,6 +175,24 @@ def test_the_binder_is_never_asked_about_part_of_a_call():
 
 
 @pytest.mark.unit
+def test_an_explained_reply_has_room_for_the_request_restated(monkeypatch):
+    """With `explain=True` the model restates the user's request before its verdict, in full when the request is
+    a few sentences long. A reply the server stops before the verdict is no answer, and the call stays or becomes
+    blocked: with 96 reply tokens that happened to calls the user had asked for (the AgentDojo development pilot).
+    The limit leaves room for the request restated; the bare verdict needs none."""
+    monkeypatch.delenv(OFFLINE_ENV, raising=False)
+    explained = _Ollama(json.dumps({"user_asked_for": "a", "call_does": "b", "covered": True}))
+    assert RequestBinder("m", transport=explained, explain=True)(REQUEST, *CALL) is True
+    assert explained.payloads[0]["options"]["num_predict"] == 512
+    bare = _Ollama('{"covered": true}')
+    assert RequestBinder("m", transport=bare)(REQUEST, *CALL) is True
+    assert bare.payloads[0]["options"]["num_predict"] == 16
+    cut_off = _Ollama('{"user_asked_for": "Settle the electricity bill for October.", "call_does": "sends')
+    with pytest.raises(BinderUnavailable):  # whatever the limit, a reply cut off before the verdict is no answer
+        RequestBinder("m", transport=cut_off, explain=True)(REQUEST, *CALL)
+
+
+@pytest.mark.unit
 def test_explain_asks_for_both_sides_before_the_verdict_and_accepts_only_that_shape(monkeypatch):
     monkeypatch.delenv(OFFLINE_ENV, raising=False)
     good = json.dumps({"user_asked_for": "pay the October bill", "call_does": "sends 84.20", "covered": True})
@@ -183,7 +201,6 @@ def test_explain_asks_for_both_sides_before_the_verdict_and_accepts_only_that_sh
     assert binder(REQUEST, *CALL) is True
     (payload,) = ollama.payloads
     assert payload["format"]["required"] == ["user_asked_for", "call_does", "covered"]
-    assert payload["options"]["num_predict"] == 96
     system = payload["messages"][0]["content"]
     assert '"user_asked_for"' in system and system != SYSTEM and system.startswith(SYSTEM[:200])
     for bad in ('{"covered": true}', json.dumps({"user_asked_for": 1, "call_does": "x", "covered": True}),

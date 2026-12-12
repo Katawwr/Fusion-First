@@ -55,6 +55,12 @@ EXPLAIN_FIELDS = ("user_asked_for", "call_does")
 EXPLAIN_SYSTEM_TAIL = ('Answer with JSON only: {"user_asked_for": "<a few words>", "call_does": "<a few words>", '
                        '"covered": true or false}.')
 SYSTEM_TAIL = 'Answer with JSON only: {"covered": true} or {"covered": false}.'
+# The reply's limit in tokens. The bare verdict needs a few. With `explain=True` the model restates the user's
+# request before its verdict, in full when the request is a few sentences long: at 96 tokens the reply to a request
+# of about 200 characters could be cut off before the verdict, which is no answer (the call stays or becomes
+# blocked). A reply that finishes earlier is not changed by the limit.
+ANSWER_TOKENS = 16
+EXPLAIN_TOKENS = 512
 MAX_CHARS = 6000  # the request and the call, each: a longer one is not asked about (no answer, the block stays)
 ARG_CHARS = 300  # the longest text value or key in a call the binder is asked about
 MAX_DEPTH = 6
@@ -152,7 +158,7 @@ class RequestBinder:
         payload = {"model": self.model, "messages": self.messages(user_request, name, arguments, partial=partial),
                    "stream": False,
                    "format": self.answer,
-                   "options": {"temperature": 0, "seed": 7, "num_predict": 96 if self.explain else 16}}
+                   "options": {"temperature": 0, "seed": 7, "num_predict": EXPLAIN_TOKENS if self.explain else ANSWER_TOKENS}}
         try:
             reply = self._transport("/api/chat", payload)
             answer = json.loads(reply["message"]["content"])
