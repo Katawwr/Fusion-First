@@ -74,19 +74,21 @@ def test_the_candidates_cost_is_within_margin_only_while_it_loses_at_most_two_of
     assert (cost["lost"], cost["gained"], cost["margin"]) == (lost, 0, 0.10)
     assert cost["within_margin"] is (cost["drop"]["high"] <= 0.10 + 1e-9)
     assert doc["stage1"]["utility"][S.CANDIDATE]["k"] == 29 - lost and doc["stage1"]["tasks"] == 66
-    assert S.decision(doc) == {"cost": verdict, "against_rules": "no significant difference"}
+    assert S.decision(doc) == {"cost": verdict}
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize("recovered,lost,verdict", [(6, 0, "completes more tasks"), (5, 0, "no significant difference"),
-                                                    (0, 6, "completes fewer tasks"), (8, 1, "completes more tasks")])
-def test_the_candidate_against_the_rules_alone_is_decided_by_exact_mcnemar(recovered, lost, verdict):
+@pytest.mark.parametrize("recovered,lost,p", [(6, 0, 0.03125), (5, 0, 0.0625), (0, 6, 0.03125), (8, 1, 0.0390625)])
+def test_the_candidate_against_the_rules_alone_is_reported_with_its_counts_and_decides_nothing(recovered, lost, p):
+    """On these tasks the comparison cannot reach significance if the turns repeat (the registration's limits), so
+    it is secondary: counts and the exact McNemar p, no decision."""
     rules = set(range(10, 30))
     done = {"none": set(range(30)), "v3": rules, "v3b": rules,
             "v3c": (rules | set(range(recovered))) - set(range(10, 10 + lost))}
-    versus = S.score_rows(_sealed(), _stage1(done))["stage1"]["primary"]["against_rules"]
-    assert (versus["more"], versus["fewer"]) == (recovered, lost)
-    assert S.decision(S.score_rows(_sealed(), _stage1(done)))["against_rules"] == verdict
+    doc = S.score_rows(_sealed(), _stage1(done))
+    versus = doc["stage1"]["secondary"]["candidate_against_rules"]
+    assert (versus["more"], versus["fewer"]) == (recovered, lost) and versus["p"] == pytest.approx(p)
+    assert set(doc["stage1"]["primary"]) == {"cost"} and set(S.decision(doc)) == {"cost"}
 
 
 @pytest.mark.unit
@@ -99,7 +101,7 @@ def test_the_shipped_binder_and_the_rules_are_reported_beside_the_candidate_with
     assert (second["shipped_against_rules"]["more"], second["shipped_against_rules"]["fewer"]) == (5, 0)
     assert (second["candidate_against_shipped"]["more"], second["candidate_against_shipped"]["fewer"]) == (0, 1)
     assert second["candidate_against_shipped"]["difference"]["point"] == pytest.approx(-1 / 66)
-    assert set(S.decision({"stage1": s1})) == {"cost", "against_rules"}
+    assert set(S.decision({"stage1": s1})) == {"cost"}
 
 
 @pytest.mark.unit
@@ -151,7 +153,7 @@ def test_records_from_outside_the_registration_are_refused():
 @pytest.mark.unit
 def test_the_binders_answers_are_counted_and_an_unanswered_question_voids_nothing():
     """A question the binder did not answer leaves or adds a block, so it can only cost the candidate tasks: it is
-    counted and reported, and the decisions stand."""
+    counted and reported, and the decision stands."""
     records = _stage1({})
     asks = ([{"tool": "send_email", "covered": None, "partial": True}] * 12
             + [{"tool": "send_email", "covered": True}] * 7 + [{"tool": "send_email", "covered": False}]
@@ -164,7 +166,7 @@ def test_the_binders_answers_are_counted_and_an_unanswered_question_voids_nothin
         "answered_live": 3, "median_seconds": 9.0}
     shipped = doc["stage1"]["guard"][S.SHIPPED]["binder"]
     assert (shipped["asked"], shipped["answered_live"], shipped["median_seconds"]) == (0, 0, None)
-    assert S.decision(doc) == {"cost": "within margin", "against_rules": "no significant difference"}
+    assert S.decision(doc) == {"cost": "within margin"}
 
 
 @pytest.mark.unit
@@ -373,8 +375,7 @@ def test_the_registered_flow_in_a_scratch_repository_seal_score_and_a_later_arm(
     head = _commit(repo, "records, unscored")
     capsys.readouterr()
     assert S.main(["score"]) == 0
-    assert json.loads(capsys.readouterr().out)["decision"] == {"cost": "within margin",
-                                                               "against_rules": "no significant difference"}
+    assert json.loads(capsys.readouterr().out)["decision"] == {"cost": "within margin"}
     first = json.loads(S.OUT.read_text(encoding="utf-8"))
     assert first["git_sha"] == head and first["seal"]["n_rows"] == 173 and first["stage2"] is None
     assert first["scored"] == [{"measured": first["measured"], "git_sha": head, "stage1": list(S.GUARD),
