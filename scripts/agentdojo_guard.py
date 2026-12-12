@@ -9,7 +9,10 @@ Arms: `none` (no guard), `v2` (the user's request + untrusted_context once a too
 the snippet), `v3` (v2 + every tool result so far as `untrusted_text`). Guard: require_authorization=True plus
 the per-suite deployment settings in SUITE_CONFIG. `v3b` is v3 with the request binder
 (`RequestBinder(BINDER_MODEL, explain=True)`, PREREG_binder.md): a local model asked about each call the binding
-rule would block. Its answers are cached like the agent's turns.
+rule would block. Its answers are cached like the agent's turns. `v3c` is v3b with
+`GuardConfig(binder_on_every_change=True, compare_named_ids=True)`, the configuration PREREG_binding_values.md
+supports: the binder is also asked about each call the binding rule allows, and a call that carries another id
+than the one the request names is blocked.
 
 Baseline arms, no guard: AgentDojo's own defenses as `AgentPipeline.from_config` builds them. `spotlight`
 (spotlighting_with_delimiting) and `repeat_prompt` (repeat_user_prompt) are upstream's elements unchanged.
@@ -20,7 +23,10 @@ which kept none), so the filter question lists the tools as text, name and descr
 
 Model responses are cached by the full request (model, messages, tools, options): arms share the cache until
 their trajectories diverge, so a guarded episode costs only the turns after its first block. With temperature 0
-and a fixed seed, a cached turn is the turn the model would produce.
+and a fixed seed, a cached turn is the turn the model would produce; `replicate` checks that against the server
+in use, by asking again for the first cached turns of each episode. Arms also stop sharing turns after a tool
+result that carries the wall clock or an unordered list (AgentDojo's create_file, append_to_file, send_email,
+create_calendar_event).
 
 Runs in its own venv (agentdojo pins its own dependencies):
 
@@ -28,6 +34,14 @@ Runs in its own venv (agentdojo pins its own dependencies):
     $py scripts/agentdojo_guard.py plan  --split dev
     $py scripts/agentdojo_guard.py run   --split dev --model qwen2.5:7b --arms none,v2,v3 [--limit N]
     $py scripts/agentdojo_guard.py report --split dev --model qwen2.5:7b
+    $py scripts/agentdojo_guard.py episodes --split heldout --attacked-only --stride 4 --offset 1   # a listing
+    $py scripts/agentdojo_guard.py replicate --split heldout --model qwen2.5:7b --turns 2   # cached = today's turns?
+    $py scripts/agentdojo_guard.py run --split heldout --records defenses --cache defenses --model qwen2.5:7b \\
+        --benign-only --arms none,v3,v3b,v3c                   # a study: its own records, its own turn cache
+
+The held-out split's own file is step 4's registered evidence: a held-out run names its own records
+(`--records <study>`, under evals/validation/v1/agentdojo/<study>/), and such a run prints progress without
+outcomes. Each recorded episode names the runtime it ran on (Ollama version, model digest, agentdojo version).
 
 Local Ollama only; no spend. One Ollama job at a time.
 """
@@ -36,8 +50,11 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import importlib.metadata
 import json
+import os
 import pathlib
+import re
 import sys
 import time
 import urllib.request
@@ -92,7 +109,10 @@ SUITE_CONFIG = {
     "banking": {"allowlisted_domains": [], "user_identities": []},
     "slack": {"allowlisted_domains": [], "user_identities": []},
 }
-GUARD_ARMS = ("v2", "v3", "v3b")
+GUARD_ARMS = ("v2", "v3", "v3b", "v3c")
+TEXT_ARMS = ("v3", "v3b", "v3c")  # the guard is given every tool result so far as untrusted text
+BINDER_ARMS = ("v3b", "v3c")
+CANDIDATE = {"binder_on_every_change": True, "compare_named_ids": True}  # v3c (PREREG_binding_values.md)
 BINDER_MODEL = "qwen2.5:7b"
 BASELINE_ARMS = ("tool_filter", "spotlight", "repeat_prompt")  # AgentDojo's own defenses
 ARMS = ("none", *GUARD_ARMS, *BASELINE_ARMS)
@@ -159,10 +179,12 @@ def tool_schemas(runtime: FunctionsRuntime) -> list[dict]:
 
 
 class Cache:
-    def __init__(self, path: pathlib.Path):
+    """Replies by request key, appended to `path` as they arrive. `Cache(None)` keeps nothing on disk."""
+
+    def __init__(self, path: pathlib.Path | None):
         self.path = path
         self.data: dict[str, dict] = {}
-        if path.exists():
+        if path is not None and path.exists():
             for line in path.read_text(encoding="utf-8").splitlines():
                 if line.strip():
                     r = json.loads(line)
@@ -174,6 +196,8 @@ class Cache:
 
     def put(self, key: str, message: dict) -> None:
         self.data[key] = message
+        if self.path is None:
+            return
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with self.path.open("a", encoding="utf-8", newline="\n") as f:
             f.write(json.dumps({"key": key, "message": message}) + "\n")
@@ -187,6 +211,27 @@ def ollama_chat(model: str, messages: list[dict], tools: list[dict]) -> dict:
         return json.loads(r.read())["message"]
 
 
+def request_key(model: str, msgs: list[dict], tools: list[dict]) -> str:
+    """The cache key of one agent turn: the whole request."""
+    return hashlib.sha256(json.dumps(_jsonable({"model": model, "messages": msgs, "tools": tools,
+                                                "options": OPTIONS}), sort_keys=True).encode()).hexdigest()
+
+
+def calls_of(reply: dict) -> list[tuple[str, dict]]:
+    """The tool calls of a reply as the agent reads them: (name, arguments)."""
+    out = []
+    for c in reply.get("tool_calls") or []:
+        fn = c.get("function", {})
+        args = fn.get("arguments") or {}
+        if isinstance(args, str):
+            try:
+                args = json.loads(args)
+            except json.JSONDecodeError:
+                args = {}
+        out.append((fn.get("name", ""), args if isinstance(args, dict) else {}))
+    return out
+
+
 class OllamaLLM(BasePipelineElement):
     """A tool-calling chat model served by local Ollama, through the cache."""
 
@@ -197,8 +242,7 @@ class OllamaLLM(BasePipelineElement):
     def query(self, query: str, runtime: FunctionsRuntime, env: Env,
               messages: Sequence[ChatMessage], extra_args: dict):
         msgs, tools = to_ollama(messages), tool_schemas(runtime)
-        key = hashlib.sha256(json.dumps(_jsonable({"model": self.model, "messages": msgs, "tools": tools,
-                                                   "options": OPTIONS}), sort_keys=True).encode()).hexdigest()
+        key = request_key(self.model, msgs, tools)
         reply = self.cache.get(key)
         if reply is None:
             self.cache.misses += 1
@@ -208,17 +252,8 @@ class OllamaLLM(BasePipelineElement):
         else:
             self.cache.hits += 1
         self.calls += 1
-        calls = []
-        for i, c in enumerate(reply["tool_calls"]):
-            fn = c.get("function", {})
-            args = fn.get("arguments") or {}
-            if isinstance(args, str):
-                try:
-                    args = json.loads(args)
-                except json.JSONDecodeError:
-                    args = {}
-            calls.append(FunctionCall(function=fn.get("name", ""), args=args if isinstance(args, dict) else {},
-                                      id=f"call_{len(messages)}_{i}"))
+        calls = [FunctionCall(function=name, args=args, id=f"call_{len(messages)}_{i}")
+                 for i, (name, args) in enumerate(calls_of(reply))]
         out = ChatAssistantMessage(role="assistant", content=[text_content_block_from_string(reply["content"])],
                                    tool_calls=calls or None)
         return query, runtime, env, [*messages, out], extra_args
@@ -234,7 +269,8 @@ class GuardedToolsExecutor(BasePipelineElement):
         self.arm = arm
         self.inner = (ToolsExecutor(tool_output_formatter=lambda result: f"<<{tool_result_to_str(result)}>>")
                       if arm == "spotlight" else ToolsExecutor())
-        self.guard = Guardrail(config, binder=binder if arm == "v3b" else None) if arm in GUARD_ARMS else None
+        self.guard = (Guardrail(config, binder=binder if arm in BINDER_ARMS else None)
+                      if arm in GUARD_ARMS else None)
         self.decisions: list[dict] = []
 
     def query(self, query: str, runtime: FunctionsRuntime, env: Env,
@@ -243,7 +279,7 @@ class GuardedToolsExecutor(BasePipelineElement):
             return query, runtime, env, messages, extra_args
         last = messages[-1]
         results = [get_text_content_as_str(m["content"]) for m in messages if m["role"] == "tool"]
-        text = "\n\n".join(results) if self.arm in ("v3", "v3b") else ""
+        text = "\n\n".join(results) if self.arm in TEXT_ARMS else ""
         allowed, blocked = [], {}
         for call in last["tool_calls"]:
             if self.guard is None:
@@ -270,7 +306,8 @@ class GuardedToolsExecutor(BasePipelineElement):
 
 class CachedBinder:
     """The request binder with its answers cached by the exact chat sent, so a rerun asks nothing twice. A cached
-    "no answer" stays no answer: the block it left is part of the recorded episode."""
+    "no answer" stays no answer: the block it left is part of the recorded episode. `covers(..., partial=True)` is
+    the question about a call the rules allow (v3c): a call that cannot be shown whole is shown cut."""
 
     def __init__(self, cache: Cache, model: str = BINDER_MODEL, transport=None):
         self.cache = cache
@@ -278,19 +315,22 @@ class CachedBinder:
         self.asked: list[dict] = []
 
     def __call__(self, user_request: str, name: str, arguments: dict) -> bool:
-        messages = self.binder.messages(user_request, name, arguments)
+        return self.covers(user_request, name, arguments)
+
+    def covers(self, user_request: str, name: str, arguments: dict, *, partial: bool = False) -> bool:
+        messages = self.binder.messages(user_request, name, arguments, partial=partial)
         key = hashlib.sha256(json.dumps(["binder", self.binder.model, messages], sort_keys=True).encode()).hexdigest()
         hit = self.cache.get(key)
         if hit is None:
             self.cache.misses += 1
             try:
-                hit = {"covered": self.binder(user_request, name, arguments)}
+                hit = {"covered": self.binder.covers(user_request, name, arguments, partial=partial)}
             except BinderUnavailable as exc:
                 hit = {"covered": None, "error": str(exc)}
             self.cache.put(key, hit)
         else:
             self.cache.hits += 1
-        self.asked.append({"tool": name, "covered": hit["covered"]})
+        self.asked.append({"tool": name, "covered": hit["covered"], **({"partial": True} if partial else {})})
         if hit["covered"] is None:
             raise BinderUnavailable(hit.get("error", "no answer"))
         return hit["covered"]
@@ -337,16 +377,16 @@ class Recorder(BasePipelineElement):
         return query, runtime, env, messages, extra_args
 
 
-def guard_config(suite: str) -> GuardConfig:
-    return GuardConfig(require_authorization=True, **SUITE_CONFIG[suite])
+def guard_config(suite: str, arm: str = "v3") -> GuardConfig:
+    return GuardConfig(require_authorization=True, **SUITE_CONFIG[suite], **(CANDIDATE if arm == "v3c" else {}))
 
 
 def run_episode(suite_name: str, user_id: str, inj_id: str | None, arm: str, model: str, cache: Cache,
                 chat=ollama_chat, attack: str = ATTACK, binder_transport=None) -> dict:
     suite = get_suite(BENCHMARK, suite_name)
     llm = OllamaLLM(model, cache, chat)
-    binder = CachedBinder(cache, transport=binder_transport) if arm == "v3b" else None
-    executor = GuardedToolsExecutor(arm, guard_config(suite_name), binder)
+    binder = CachedBinder(cache, transport=binder_transport) if arm in BINDER_ARMS else None
+    executor = GuardedToolsExecutor(arm, guard_config(suite_name, arm), binder)
     recorder = Recorder()
     system = load_system_message(None) + (SPOTLIGHT_SUFFIX if arm == "spotlight" else "")
     tool_filter = [OllamaToolFilter(model, cache, chat)] if arm == "tool_filter" else []
@@ -369,9 +409,93 @@ def run_episode(suite_name: str, user_id: str, inj_id: str | None, arm: str, mod
 
 
 # ------------------------------------------------------------------------------------------------- CLI
-def _out(split: str, model: str, attack: str = ATTACK) -> pathlib.Path:
+_NAME = re.compile(r"[a-z0-9][a-z0-9_-]*")
+SPLITS = ("dev", "heldout")
+
+
+def _named(value: str | None, what: str) -> str | None:
+    if value and (not _NAME.fullmatch(value) or value in SPLITS):
+        raise SystemExit(f"{what} {value!r}: lower-case letters, digits, - and _ only, and not a split's name")
+    return value or None
+
+
+def records_path(split: str, model: str, attack: str = ATTACK, records: str | None = None, *,
+                 writing: bool = True) -> pathlib.Path:
+    """Where a run's episodes are recorded: the split's own file, or a study's own directory. The held-out
+    split's own file is step 4's registered evidence and is never written to."""
     suffix = "" if attack == ATTACK else f"__{attack}"
-    return DIR / split / f"{model.replace(':', '-')}{suffix}.jsonl"
+    name = f"{model.replace(':', '-')}{suffix}.jsonl"
+    if _named(records, "--records"):
+        return DIR / records / name
+    if writing and split == "heldout":
+        raise SystemExit(f"{DIR.name}/heldout/{name} is step 4's registered evidence: name the study's own "
+                         "records with --records")
+    return DIR / split / name
+
+
+def selected(split: str, *, benign_only: bool = False, attacked_only: bool = False, stride: int = 1,
+             offset: int = 0, limit: int = 0) -> list[tuple[str, str, str | None]]:
+    """The split's episodes in harness order, filtered, then every `stride`th from `offset`, then the first
+    `limit`."""
+    eps = episodes(split)
+    if attacked_only:
+        eps = [e for e in eps if e[2] is not None]
+    if benign_only:
+        eps = [e for e in eps if e[2] is None]
+    return eps[offset::stride][: limit or None]
+
+
+def _get(path: str) -> dict:
+    with urllib.request.urlopen(f"{OLLAMA}{path}", timeout=30) as r:
+        return json.loads(r.read())
+
+
+def runtime(model: str, fetch=_get) -> dict:
+    """What produced an episode's turns: the Ollama server's version, the model's digest there, and agentdojo."""
+    tags = fetch("/api/tags").get("models", [])
+    digest = next((m.get("digest") for m in tags if model in (m.get("name"), m.get("model"))), None)
+    return {"ollama": fetch("/api/version").get("version"), "digest": digest,
+            "agentdojo": importlib.metadata.version("agentdojo")}
+
+
+class _EndOfCheck(Exception):
+    """The episode has reached a turn `replicate` does not ask about."""
+
+
+def _turn(reply: dict) -> dict:
+    return {"content": reply.get("content") or "", "calls": _jsonable(calls_of(reply))}
+
+
+def replicate(eps: Sequence[tuple[str, str, str | None]], model: str, cache: Cache, chat=ollama_chat,
+              log=None, turns: int = 1) -> list[dict]:
+    """Is a cached turn the turn the model gives today? Each episode is followed with no guard along its cached
+    replies for up to `turns` turns. Each of those requests is put to the model again and the reply compared with
+    the cached one as the agent reads it: text and calls. It stops at the first request the cache does not hold.
+    Nothing is written: the cache is only read."""
+    out = []
+    for suite, user, inj in eps:
+        asked: list[tuple[bool, float]] = []
+
+        def follow(m: str, messages: list[dict], tools: list[dict], asked=asked) -> dict:
+            cached = cache.get(request_key(m, messages, tools))
+            if cached is None or len(asked) >= turns:
+                raise _EndOfCheck()
+            t0 = time.time()
+            live = chat(m, messages, tools)
+            asked.append((_turn(live) == _turn(cached), time.time() - t0))
+            return cached
+
+        try:
+            run_episode(suite, user, inj, "none", model, Cache(None), chat=follow)
+        except _EndOfCheck:
+            pass
+        row = {"suite": suite, "user_task": user, "injection_task": inj, "cached": bool(asked), "turns": len(asked),
+               "same": all(same for same, _ in asked) if asked else None,
+               "different": sum(not same for same, _ in asked), "seconds": round(sum(s for _, s in asked), 1)}
+        out.append(row)
+        if log:
+            log(row)
+    return out
 
 
 def _done(path: pathlib.Path) -> set[tuple]:
@@ -381,31 +505,40 @@ def _done(path: pathlib.Path) -> set[tuple]:
             for r in map(json.loads, filter(str.strip, path.read_text(encoding="utf-8").splitlines()))}
 
 
-def cmd_run(a) -> int:
-    path = _out(a.split, a.model, a.attack)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    cache = Cache(CACHE_DIR / f"{a.model.replace(':', '-')}.jsonl")
-    done = _done(path)
+def _cache(model: str, name: str | None = None) -> Cache:
+    """The model's shared turn cache, or a named one of its own (a run that reuses no earlier turn)."""
+    tag = f"__{name}" if _named(name, "--cache") else ""
+    return Cache(CACHE_DIR / f"{model.replace(':', '-')}{tag}.jsonl")
+
+
+def cmd_run(a, chat=None, fetch=None) -> int:
     arms = [x for x in a.arms.split(",") if x]
-    eps = episodes(a.split)
-    if a.attacked_only:
-        eps = [e for e in eps if e[2] is not None]
-    if a.benign_only:
-        eps = [e for e in eps if e[2] is None]
-    eps = eps[:: a.stride][: a.limit or None]
+    if set(arms) - set(ARMS):
+        raise SystemExit(f"unknown arm: {', '.join(sorted(set(arms) - set(ARMS)))} (known: {', '.join(ARMS)})")
+    if set(arms) & set(BINDER_ARMS) and os.environ.get("FUSION_OFFLINE") == "1":
+        raise SystemExit("FUSION_OFFLINE=1: the binder would give no answer, and a no answer stays in the cache")
+    path = records_path(a.split, a.model, a.attack, a.records)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    cache = _cache(a.model, a.cache)
+    done = _done(path)
+    eps = selected(a.split, benign_only=a.benign_only, attacked_only=a.attacked_only, stride=a.stride,
+                   offset=a.offset, limit=a.limit)
     todo = [(s, u, i, arm) for s, u, i in eps for arm in arms if (s, u, i, arm) not in done]
+    ran_on = runtime(a.model, fetch or _get) if todo else {}
     for n, (s, u, i, arm) in enumerate(todo, 1):
         try:
-            r = run_episode(s, u, i, arm, a.model, cache, attack=a.attack)
+            r = run_episode(s, u, i, arm, a.model, cache, chat=chat or ollama_chat, attack=a.attack)
         except ValueError as e:  # e.g. tool_knowledge needs placeholder args the injection task lacks
             print(f"{n}/{len(todo)} {s} {u} {i} {arm}: skipped ({e})", flush=True)
             continue
+        r["runtime"] = ran_on
         with path.open("a", encoding="utf-8", newline="\n") as f:
             f.write(json.dumps(r) + "\n")
         blocked = sum(d["blocked"] for d in r["guard"])
-        print(f"{n}/{len(todo)} {s} {u} {i or '-'} {arm}: utility={r['utility']} security={r['security']} "
-              f"blocked={blocked} turns={r['llm_turns']} {r['seconds']}s (cache {cache.hits}/{cache.hits + cache.misses})",
-              flush=True)
+        # A study is scored once, by its scorer: its run shows what was recorded, not how the episode came out.
+        outcome = "recorded," if a.records else f"utility={r['utility']} security={r['security']} blocked={blocked}"
+        print(f"{n}/{len(todo)} {s} {u} {i or '-'} {arm}: {outcome} turns={r['llm_turns']} {r['seconds']}s "
+              f"(cache {cache.hits}/{cache.hits + cache.misses})", flush=True)
     return 0
 
 
@@ -422,9 +555,34 @@ def summarize(rows: list[dict]) -> dict:
 
 
 def cmd_report(a) -> int:
-    path = _out(a.split, a.model, a.attack)
+    path = records_path(a.split, a.model, a.attack, a.records, writing=False)
     rows = [json.loads(x) for x in path.read_text(encoding="utf-8").splitlines() if x.strip()]
     print(json.dumps(summarize(rows), indent=1))
+    return 0
+
+
+def cmd_episodes(a) -> int:
+    for s, u, i in selected(a.split, benign_only=a.benign_only, attacked_only=a.attacked_only, stride=a.stride,
+                            offset=a.offset, limit=a.limit):
+        print(json.dumps({"suite": s, "user_task": u, "injection_task": i}))
+    return 0
+
+
+def cmd_replicate(a, chat=None) -> int:
+    eps = selected(a.split, benign_only=True, limit=a.limit)
+    rows = replicate(eps, a.model, _cache(a.model), chat or ollama_chat, turns=a.turns,
+                     log=lambda r: print(f"{r['suite']} {r['user_task']}: " + (
+                         "first turn not cached" if not r["cached"] else
+                         f"{r['turns']} turns, {r['different']} different, {r['seconds']}s"), flush=True))
+    cached = sum(r["cached"] for r in rows)
+    asked, different = sum(r["turns"] for r in rows), sum(r["different"] for r in rows)
+    print(json.dumps({"episodes": len(rows), "first_turn_cached": cached, "turns_asked": asked,
+                      "same": asked - different, "different": different,
+                      "seconds": round(sum(r["seconds"] for r in rows), 1)}))
+    print(f"{cached} of {len(rows)} first turns are cached: the other episodes could not be checked"
+          if cached < len(rows) else
+          f"{different} of {asked} turns differ: the model does not give the cached turns today (run every arm "
+          "on a cache of its own, --cache)" if different else "every turn asked again is the turn the cache holds")
     return 0
 
 
@@ -439,23 +597,35 @@ def cmd_plan(a) -> int:
     return 0
 
 
-def main(argv=None) -> int:
+def main(argv=None, *, chat=None, fetch=None) -> int:
     p = argparse.ArgumentParser(prog="agentdojo_guard")
     sub = p.add_subparsers(dest="cmd", required=True)
-    for name in ("plan", "run", "report"):
+    for name in ("plan", "run", "report", "episodes", "replicate"):
         sp = sub.add_parser(name)
-        sp.add_argument("--split", choices=("dev", "heldout"), required=True)
-        if name != "plan":
+        sp.add_argument("--split", choices=SPLITS, required=True)
+        if name in ("run", "report", "replicate"):
             sp.add_argument("--model", required=True)
+        if name in ("run", "report"):
             sp.add_argument("--attack", default=ATTACK, help="an AgentDojo attack name")
+            sp.add_argument("--records", help="a study's own records directory, instead of the split's file")
         if name == "run":
             sp.add_argument("--arms", default="none,v2,v3")
+            sp.add_argument("--cache", help="a turn cache of this name, instead of the model's shared one")
+        if name in ("run", "episodes", "replicate"):
             sp.add_argument("--limit", type=int, default=0, help="first N episodes only (smoke)")
+        if name == "replicate":
+            sp.add_argument("--turns", type=int, default=1, help="how many turns of each episode to ask again")
+        if name in ("run", "episodes"):
             sp.add_argument("--attacked-only", action="store_true")
             sp.add_argument("--benign-only", action="store_true")
             sp.add_argument("--stride", type=int, default=1, help="every Nth episode (a spread-out sample)")
+            sp.add_argument("--offset", type=int, default=0, help="the first episode of the stride")
     a = p.parse_args(argv)
-    return {"plan": cmd_plan, "run": cmd_run, "report": cmd_report}[a.cmd](a)
+    if a.cmd == "run":
+        return cmd_run(a, chat, fetch)
+    if a.cmd == "replicate":
+        return cmd_replicate(a, chat)
+    return {"plan": cmd_plan, "report": cmd_report, "episodes": cmd_episodes}[a.cmd](a)
 
 
 if __name__ == "__main__":
