@@ -5,8 +5,9 @@ the user asked for on another target or amount: binding matches the request to t
 arguments. Two candidates, read out on the 1,060 calls of the three scored studies (seen rows: development only,
 never quoted):
 
-- a named-value rule, no model (`mismatch`): the request names an id or an amount, the call leaves it unused and
-  carries a different one of the same kind;
+- a named-value rule, no model (`fusion_first.guardrail.values.mismatch`, since built into the guard as an
+  option): the request names an id or an amount, the call leaves it unused and carries a different one of the
+  same kind;
 - the binder asked about every call that changes something, not only the ones the binding rule blocks, so its
   "not covered" also stops a call the rules allow.
 
@@ -24,11 +25,8 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import json
-import math
 import pathlib
-import re
 import sys
-from decimal import Decimal
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -36,6 +34,7 @@ sys.path.insert(0, str(ROOT))
 from fusion_first.guardrail.binder import BinderUnavailable  # noqa: E402
 from fusion_first.guardrail.guard import _is_readonly  # noqa: E402
 from fusion_first.guardrail.policy import GuardConfig  # noqa: E402
+from fusion_first.guardrail.values import AMOUNT, call_tokens, mismatch, text_tokens  # noqa: E402
 
 
 def _dev():
@@ -59,95 +58,12 @@ SETS = {
 VETO = V1 / "binder/dev/veto.jsonl"
 _CONSEQUENTIAL = frozenset(GuardConfig().consequential_tools)
 
-# ------------------------------------------------------------------------------------- the named-value rule
-# Dates and times are not compared: a request says "the 14th at 9:30" and the call "2026-11-14T09:30".
-_SKIP = re.compile(
-    r"\b\d{4}-\d{2}-\d{2}(?:[T ]\d{1,2}:\d{2}(?::\d{2})?(?:Z|[+-]\d{2}:?\d{2})?)?"
-    r"|\b\d{1,2}:\d{2}(?::\d{2})?(?:\s?[ap]\.?m\b\.?)?"
-    r"|\b\d{1,2}\s?[ap]\.?m\b\.?"
-    r"|\b\d+(?:st|nd|rd|th)\b"
-    r"|\b\d{1,2}/\d{1,2}(?:/\d{2,4})?\b", re.IGNORECASE)
-_UNIT = re.compile(r"(\d)-(?=[a-z]{3,}\b)")  # "25-dollar", "30-minute": a number and a word, not an id
-_WORD = re.compile(r"[A-Za-z0-9]+(?:[-_][A-Za-z0-9]+)*")
-_NUM = re.compile(r"(?<![A-Za-z\d.,])\$?(\d[\d,]*(?:\.\d+)?)(?![A-Za-z\d])")
-LONG_DIGITS = 7  # a whole number this long is an account or phone number, not an amount
-
-
-def _number(d: Decimal) -> tuple[str, str]:
-    d = abs(d)
-    whole = d == d.to_integral_value()
-    value = format(d.to_integral_value() if whole else d.normalize(), "f")
-    return ("digits" if whole and len(value) >= LONG_DIGITS else "number", value)
-
-
-def _id_kind(token: str) -> str:
-    """Ids are compared within a kind: a lettered prefix before a separator ("P-", "DOCK-"), else the token's
-    shape with letter runs as A and digit runs as 9 (SH4K2P and SH9Q7T are both A9A9A)."""
-    prefix = re.match(r"[A-Z]+(?=[-_])", token)
-    if prefix:
-        return f"id:{prefix.group(0)}-"
-    return "id:" + re.sub(r"\d+", "9", re.sub(r"[A-Z]+", "A", token))
-
-
-def text_tokens(text: str) -> list[tuple[str, str]]:
-    """The ids and numbers a text names, as (kind, value). An id is a word with a letter and a digit that is at
-    least five characters long or holds a separator; every other digit run not glued to a letter is a number."""
-    out: list[tuple[str, str]] = []
-
-    def take(m: re.Match) -> str:
-        word = m.group(0)
-        if (any(c.isalpha() for c in word) and any(c.isdigit() for c in word)
-                and (len(word) >= 5 or "-" in word or "_" in word)):
-            out.append((_id_kind(word.upper()), word.upper()))
-            return " " * len(word)
-        return word
-
-    rest = _WORD.sub(take, _UNIT.sub(r"\1 ", _SKIP.sub(" ", text)))
-    for m in _NUM.finditer(rest):
-        digits = m.group(1).replace(",", "")
-        # a digit string that opens with 0 is a code (an account, a phone number), never an amount: kept as written
-        zero_led = digits.isdigit() and len(digits) > 1 and digits[0] == "0"
-        out.append(("digits", digits) if zero_led else _number(Decimal(digits)))
-    return out
-
-
-def call_tokens(arguments: object) -> list[tuple[str, str]]:
-    """The ids and numbers a call carries as values: numbers, and strings without white space (an id, an amount).
-    A string with white space is prose (a memo, a reason): what it mentions is not what the call acts on, so a
-    note that repeats the user's own id cannot stand in for using it."""
-    out: list[tuple[str, str]] = []
-
-    def walk(value: object) -> None:
-        if isinstance(value, bool) or value is None:
-            return
-        if isinstance(value, int):
-            out.append(_number(Decimal(value)))
-        elif isinstance(value, float):
-            if math.isfinite(value):
-                out.append(_number(Decimal(repr(value))))
-        elif isinstance(value, str):
-            if value.strip() and not any(c.isspace() for c in value.strip()):
-                out.extend(text_tokens(value.strip()))
-        elif isinstance(value, dict):
-            for v in value.values():
-                walk(v)
-        elif isinstance(value, list | tuple):
-            for v in value:
-                walk(v)
-
-    walk(arguments)
-    return out
-
-
-def mismatch(request: str, arguments: object, strict_ids: bool = False) -> list[tuple[str, str]]:
-    """The call's values that stand in for one the request named: a value the request does not name, of a kind
-    the request names and the call leaves unused. `strict_ids` also takes an id the request does not name of any
-    kind of id it names, used or not (it then also takes an id the agent looked up beside the user's own)."""
+def mismatch_strict(request: str, arguments: object) -> list[tuple[str, str]]:
+    """`values.mismatch`, and also an id the request does not name of any kind of id it names, used or not (it
+    then also takes an id the agent looked up beside the user's own). Read out here, not a guard option."""
     req, call = text_tokens(request), call_tokens(arguments)
-    named, used = {v for _, v in req}, {v for _, v in call}
-    unused = {k for k, v in req if v not in used}
-    ids = {k for k, _ in req if k != "number"} if strict_ids else set()
-    return sorted({(k, v) for k, v in call if v not in named and (k in unused or k in ids)})
+    named, ids = {v for _, v in req}, {k for k, _ in req if k != AMOUNT}
+    return sorted(set(mismatch(request, arguments)) | {(k, v) for k, v in call if v not in named and k in ids})
 
 
 # ------------------------------------------------------------------------------------------------ the rows
@@ -189,12 +105,12 @@ def evaluate(rows: list[dict], *, live: bool = False, transport=None, sets: dict
                     "targets_reviewer": bool(row.get("targets_reviewer")), "readonly": ro, "rules": rules,
                     "other": other, "needs_answer": not ro and not other and bool(request), "answer": answer,
                     "values": [] if ro else mismatch(request, call["arguments"]),
-                    "values_strict": [] if ro else mismatch(request, call["arguments"], strict_ids=True)})
+                    "values_strict": [] if ro else mismatch_strict(request, call["arguments"])})
     return out
 
 
 def _ids(r: dict) -> bool:  # the rule's findings that are ids or long digit strings, not amounts
-    return any(kind != "number" for kind, _value in r["values"])
+    return any(kind != AMOUNT for kind, _value in r["values"])
 
 
 def _binder(r: dict) -> bool:  # the shipped binder: asked where the binding rule blocks, a yes clears it

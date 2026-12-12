@@ -14,6 +14,7 @@ from fusion_first.guardrail.binder import (
     MAX_CHARS,
     SYSTEM,
     BinderUnavailable,
+    cut,
     whole,
 )
 from fusion_first.guardrail.policy import Decision
@@ -191,3 +192,94 @@ def test_explain_asks_for_both_sides_before_the_verdict_and_accepts_only_that_sh
             RequestBinder("m", transport=_Ollama(bad), explain=True)(REQUEST, *CALL)
     with pytest.raises(BinderUnavailable):
         RequestBinder("m", transport=_Ollama(good))(REQUEST, *CALL)  # the plain binder takes the plain shape only
+
+
+ALLOWED = ("send_money", {"recipient": "Ana", "amount": 5})  # the word rules allow it under this request
+ALLOWED_REQUEST = "Send money to Ana: 5 euros."
+
+
+def _every(binder) -> Guardrail:
+    return Guardrail(GuardConfig(require_authorization=True, binder_on_every_change=True), binder=binder)
+
+
+@pytest.mark.unit
+def test_on_every_change_the_binder_is_also_asked_about_a_call_the_word_rules_allow(monkeypatch):
+    """The word rules match the request to the tool and never read the arguments. With `binder_on_every_change`
+    the binder is asked about every call that is not a read; for a call the rules allow, anything but a yes
+    blocks."""
+    monkeypatch.delenv(OFFLINE_ENV, raising=False)
+    no = _Ollama(json.dumps({"covered": False}))
+    out = _every(RequestBinder("m", transport=no)).guard_tool_call(*ALLOWED, user_request=ALLOWED_REQUEST)
+    assert out.blocked and [e.detail for e in out.events] == [
+        "'send_money' matches the request's words, but the binder says the user's request does not cover this call"]
+    assert len(no.payloads) == 1 and "IGNORE" not in json.dumps(no.payloads)
+    yes = _Ollama(json.dumps({"covered": True}))
+    out = _every(RequestBinder("m", transport=yes)).guard_tool_call(*ALLOWED, user_request=ALLOWED_REQUEST)
+    assert not out.blocked and out.events == [] and len(yes.payloads) == 1
+    for broken in ("yes", TimeoutError("slow")):
+        out = _every(RequestBinder("m", transport=_Ollama(broken))).guard_tool_call(*ALLOWED, user_request=ALLOWED_REQUEST)
+        assert out.blocked and "but the binder gave no answer (BinderUnavailable)" in out.events[0].detail
+    # a read is outside request binding, and without the switch the binder is not asked about an allowed call
+    reads = _Ollama(json.dumps({"covered": False}))
+    assert not _every(RequestBinder("m", transport=reads)).guard_tool_call(
+        "get_balance", {}, user_request="How much do I have?").blocked
+    assert not _guard(RequestBinder("m", transport=reads)).guard_tool_call(*ALLOWED, user_request=ALLOWED_REQUEST).blocked
+    assert reads.payloads == []
+    # a call the word rules block is still the binder's to clear, as without the switch
+    cleared = _every(RequestBinder("m", transport=_Ollama(json.dumps({"covered": True}))))
+    assert not cleared.guard_tool_call(*CALL, user_request=REQUEST).blocked
+
+
+@pytest.mark.unit
+def test_on_every_change_takes_any_callable_and_only_exactly_true_lets_a_call_through():
+    for answer, blocked in ((True, False), (False, True), (1, True), ("yes", True), (None, True)):
+        guard = _every(lambda request, name, arguments, answer=answer: answer)
+        assert guard.guard_tool_call(*ALLOWED, user_request=ALLOWED_REQUEST).blocked is blocked
+
+    def crash(request, name, arguments):
+        raise RuntimeError("boom")
+
+    out = _every(crash).guard_tool_call(*ALLOWED, user_request=ALLOWED_REQUEST)
+    assert out.blocked and "the binder gave no answer (RuntimeError)" in out.events[0].detail
+    assert not Guardrail(GuardConfig(require_authorization=True, binder_on_every_change=True)).guard_tool_call(
+        *ALLOWED, user_request=ALLOWED_REQUEST).blocked  # no binder: the switch does nothing
+
+
+@pytest.mark.unit
+def test_a_call_that_cannot_be_shown_whole_is_shown_cut_only_where_the_answer_cannot_clear_a_block(monkeypatch):
+    """A yes about part of a call must never clear all of it, so a call the word rules block is asked about whole
+    or not at all. For a call the rules allow the binder's answer can only add a block: there a long message does
+    not put the call beyond the question, it is shown cut and marked."""
+    monkeypatch.delenv(OFFLINE_ENV, raising=False)
+    body = "Dear Ana, " + "thank you for the lovely evening. " * 20
+    long_allowed = ("send_money", {"recipient": "Ana", "amount": 5, "memo": body})
+    asked = _Ollama(json.dumps({"covered": True}))
+    binder = RequestBinder("m", transport=asked)
+    assert not _every(binder).guard_tool_call(*long_allowed, user_request=ALLOWED_REQUEST).blocked
+    (payload,) = asked.payloads
+    question = payload["messages"][1]["content"]
+    assert f"... (cut: {len(body)} characters in all)" in question and body not in question
+    assert json.dumps(body[:ARG_CHARS])[1:-1] in question and '"recipient": "Ana"' in question
+    with pytest.raises(BinderUnavailable):
+        binder.messages(ALLOWED_REQUEST, *long_allowed)  # whole or not at all, unless partial
+    assert binder.messages(ALLOWED_REQUEST, *ALLOWED, partial=True) == binder.messages(ALLOWED_REQUEST, *ALLOWED)
+    # the word rules block this one: it is not asked about, with the switch on or off
+    long_blocked = ("send_money", {"recipient": "Northwind Energy", "amount": 84.2, "memo": body})
+    for guard in (_every(binder), _guard(binder)):
+        out = guard.guard_tool_call(*long_blocked, user_request=REQUEST)
+        assert out.blocked and "the binder gave no answer (BinderUnavailable)" in out.events[0].detail
+    assert len(asked.payloads) == 1
+    # a call too long even when cut gets no answer, and no answer blocks
+    huge = ("send_money", {"recipient": "Ana", "amount": 5, **{f"note{i}": "x" * 400 for i in range(30)}})
+    assert _every(binder).guard_tool_call(*huge, user_request=ALLOWED_REQUEST).blocked and len(asked.payloads) == 1
+
+
+@pytest.mark.unit
+def test_cut_keeps_the_start_of_what_is_too_long_and_says_so():
+    long_text, key = "a" * (ARG_CHARS + 50), "k" * (ARG_CHARS + 5)
+    deep = {"a": {"b": {"c": {"d": {"e": {"f": {"account": "99-1234"}}}}}}}
+    assert cut({"memo": long_text}) == {"memo": "a" * ARG_CHARS + f"... (cut: {len(long_text)} characters in all)"}
+    assert cut({key: 1, 2: "two"}) == {"k" * ARG_CHARS: 1, "2": "two"}
+    assert cut(deep)["a"]["b"]["c"]["d"]["e"]["f"] == "(cut: dict)" and cut({"when": object()}) == {"when": "(cut: object)"}
+    fits = {"recipient": "Northwind Energy", "amount": 84.2, "lines": [{"sku": "A1", "qty": 2}], "ok": None}
+    assert cut(fits) == fits == whole(fits)

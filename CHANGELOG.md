@@ -3,6 +3,17 @@
 All notable changes to `fusion-safety`. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- Three opt-in guard options for a tool call request binding applies to, each off by default and not measured on
+  fresh calls yet. Request binding matched the request to the tool and never read the arguments.
+  `GuardConfig(compare_named_ids=True)` blocks a call that carries an id the user's request does not name, in place
+  of one of the same kind that it does (no model); `compare_named_amounts=True` does the same for amounts;
+  `binder_on_every_change=True`, with a binder, asks it about every such call, also the ones the word rules allow,
+  and anything but a yes blocks.
+
 ## [0.1.10] - 2026-11-16
 
 ### Changed

@@ -76,6 +76,15 @@ class GuardConfig(BaseModel):
     # Given the untrusted text (guard_tool_call(..., untrusted_text=...)): block a read that text asks for and
     # the user did not, when the text also asks to send data to an external destination.
     bind_reads_on_exfil_request: bool = True
+    # The binding matches the request to the tool and never reads the arguments. Three optional checks that do,
+    # each for a call the binding applies to (off by default; not measured on fresh calls yet):
+    # with Guardrail(binder=...), ask the binder about every such call, also the ones the word rules allow;
+    # anything but a yes then blocks.
+    binder_on_every_change: bool = False
+    # Block a call that carries an id (or, with the second switch, an amount) the user's request does not name,
+    # in place of one of the same kind that it does name (fusion_first.guardrail.values).
+    compare_named_ids: bool = False
+    compare_named_amounts: bool = False
     # Tools this deployment knows only read: exempt from the binding.
     readonly_tools: list[str] = Field(default_factory=list)
     # The user's own addresses and handles: "email it to me" names them.

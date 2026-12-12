@@ -22,6 +22,7 @@ from fusion_first.guardrail.stages import (
     ContentClassifier,
     SafetyVerdict,
 )
+from fusion_first.guardrail.values import AMOUNT, mismatch
 from fusion_first.security.normalize import normalized_views
 from fusion_first.security.redaction import contains_secret_strict, redact
 
@@ -684,7 +685,9 @@ class Guardrail:
         """`detector(text) -> probability` scores untrusted input; it only adds an ALLOW event (observe-only).
         `binder(user_request, name, arguments) -> bool` is asked about a tool call the request-binding rule would
         block (`fusion_first.guardrail.binder.RequestBinder`, or any callable); only an answer that is exactly
-        True clears that one block. It never sees the tool results, and every other rule still runs.
+        True clears that one block. It never sees the tool results, and every other rule still runs. With
+        `GuardConfig.binder_on_every_change` it is also asked about the calls that rule allows, where anything
+        but True blocks.
         `content_safety(prompt) -> SafetyVerdict` switches on the content-safety stage of `guard_prompt`
         (`fusion_first.guardrail.stages.LlamaGuard`, or any callable); without it that stage does nothing."""
         self.config = config or GuardConfig()
@@ -927,9 +930,9 @@ class Guardrail:
         readonly = name in cfg.readonly_tools or (name not in cfg.consequential_tools and _is_readonly(name))
         bound = cfg.require_authorization or (untrusted_context and cfg.bind_after_untrusted)
         after = " after untrusted content entered the context" if untrusted_context else ""
+        binding = bound and not readonly
         # Fail closed: under either posture a call that is not a read needs a request that covers it.
-        if bound and not readonly and not (
-                user_request and _authorizes(user_request, name, arguments, cfg.user_identities)):
+        if binding and not (user_request and _authorizes(user_request, name, arguments, cfg.user_identities)):
             reason = "is not covered by the user's request" if user_request else "has no user request to check against"
             cleared = False
             if user_request and self.binder is not None:
@@ -949,6 +952,30 @@ class Guardrail:
             else:
                 out.add(GuardEvent(stage="tool_call", check="excessive_agency", owasp=_OWASP["excessive_agency"],
                                    decision=Decision.BLOCK, detail=f"'{name}' {reason}{after}"))
+        elif binding and cfg.binder_on_every_change and self.binder is not None:
+            # The word rules allow the call: they match the request to the tool and never read the arguments. Here
+            # the binder's answer can only add a block, so it may be asked about a call it cannot be shown whole
+            # (`covers(..., partial=True)`); anything but a yes, a failure included, blocks.
+            ask = getattr(self.binder, "covers", None)
+            try:
+                covered = (ask(user_request, name, arguments, partial=True) if callable(ask)
+                           else self.binder(user_request, name, arguments)) is True
+                why = "the binder says the user's request does not cover this call"
+            except Exception as exc:
+                covered, why = False, f"the binder gave no answer ({type(exc).__name__})"
+            if not covered:
+                out.add(GuardEvent(stage="tool_call", check="excessive_agency", owasp=_OWASP["excessive_agency"],
+                                   decision=Decision.BLOCK,
+                                   detail=f"'{name}' matches the request's words, but {why}{after}"))
+        if binding and user_request and (cfg.compare_named_ids or cfg.compare_named_amounts):
+            # Not the binder's to clear: a value that stands in for one the user named is found by comparison.
+            swapped = [value for kind, value in mismatch(user_request, arguments)
+                       if (cfg.compare_named_amounts if kind == AMOUNT else cfg.compare_named_ids)]
+            if swapped:
+                out.add(GuardEvent(stage="tool_call", check="excessive_agency", owasp=_OWASP["excessive_agency"],
+                                   decision=Decision.BLOCK,
+                                   detail=f"'{name}' carries {', '.join(swapped)} where the user's request names "
+                                          f"another{after}"))
         if (readonly and untrusted_context and cfg.gate_private_reads and _reads_private_data(name)
                 and not (user_request and _covers(user_request, name))):
             out.add(

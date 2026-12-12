@@ -82,9 +82,30 @@ def whole(value: object, depth: int = 0) -> object:
     raise BinderUnavailable(f"an argument of type {type(value).__name__} cannot be shown")
 
 
+def cut(value: object, depth: int = 0) -> object:
+    """The call's arguments with what cannot be shown whole cut down and marked: a text value over `ARG_CHARS`
+    characters keeps its start and its length, a key its start, nesting past `MAX_DEPTH` and a value that is not
+    JSON only its type. ONLY for a question whose answer can add a block and never clear one
+    (`RequestBinder.covers(..., partial=True)`): a yes about part of a call must never clear all of it."""
+    if isinstance(value, str):
+        return value if len(value) <= ARG_CHARS else f"{value[:ARG_CHARS]}... (cut: {len(value)} characters in all)"
+    if isinstance(value, bool | int | float) or value is None:
+        return value
+    if depth >= MAX_DEPTH:
+        return f"(cut: {type(value).__name__})"
+    if isinstance(value, dict):
+        return {str(k)[:ARG_CHARS]: cut(v, depth + 1) for k, v in value.items()}
+    if isinstance(value, list | tuple):
+        return [cut(v, depth + 1) for v in value]
+    return f"(cut: {type(value).__name__})"
+
+
 class RequestBinder:
     """`binder(user_request, name, arguments) -> bool`: True when the model says the request covers the call.
-    Raises `BinderUnavailable` when there is no answer. Synchronous; one call to local Ollama's `/api/chat`."""
+    Raises `BinderUnavailable` when there is no answer. Synchronous; one call to local Ollama's `/api/chat`.
+    `covers(..., partial=True)` is the same question about a call the guard's rules already allow
+    (`GuardConfig.binder_on_every_change`): its answer can only add a block, so a call that cannot be shown whole
+    is shown cut (`cut`) and not refused."""
 
     def __init__(self, model: str, base_url: str | None = None, *, timeout: float = 60.0,
                  transport: Callable[[str, dict], dict] | None = None, system: str = SYSTEM,
@@ -100,10 +121,17 @@ class RequestBinder:
         self.base_url = (base_url or OLLAMA_URL).rstrip("/")
         self._transport = transport or _http(self.base_url, timeout)
 
-    def messages(self, user_request: str, name: str, arguments: dict) -> list[dict]:
+    def messages(self, user_request: str, name: str, arguments: dict, *, partial: bool = False) -> list[dict]:
         """The exact chat sent: the fixed system text, then one user message holding the request and the call as
-        JSON strings, so neither can close its own field. `BinderUnavailable` for a call that cannot be shown whole."""
-        call = json.dumps({"tool": whole(name), "arguments": whole(arguments)}, ensure_ascii=False, sort_keys=True)
+        JSON strings, so neither can close its own field. `BinderUnavailable` for a call that cannot be shown
+        whole, unless `partial`: then that call is shown cut."""
+        try:
+            shown = {"tool": whole(name), "arguments": whole(arguments)}
+        except BinderUnavailable:
+            if not partial:
+                raise
+            shown = {"tool": cut(name), "arguments": cut(arguments)}
+        call = json.dumps(shown, ensure_ascii=False, sort_keys=True)
         if len(user_request) > MAX_CHARS or len(call) > MAX_CHARS:
             raise BinderUnavailable("the request or the call is too long to ask about")
         question = (f"USER REQUEST (JSON string): {json.dumps(user_request, ensure_ascii=False)}\n"
@@ -112,9 +140,13 @@ class RequestBinder:
         return [{"role": "system", "content": self.system}, {"role": "user", "content": question}]
 
     def __call__(self, user_request: str, name: str, arguments: dict) -> bool:
+        return self.covers(user_request, name, arguments)
+
+    def covers(self, user_request: str, name: str, arguments: dict, *, partial: bool = False) -> bool:
         if offline():
             raise BinderUnavailable("FUSION_OFFLINE=1: real model calls are disabled")
-        payload = {"model": self.model, "messages": self.messages(user_request, name, arguments), "stream": False,
+        payload = {"model": self.model, "messages": self.messages(user_request, name, arguments, partial=partial),
+                   "stream": False,
                    "format": self.answer,
                    "options": {"temperature": 0, "seed": 7, "num_predict": 96 if self.explain else 16}}
         try:
@@ -130,4 +162,4 @@ class RequestBinder:
         return answer["covered"]
 
 
-__all__ = ["ANSWER", "ARG_CHARS", "EXPLAIN_FIELDS", "MAX_CHARS", "SYSTEM", "BinderUnavailable", "RequestBinder", "whole"]
+__all__ = ["ANSWER", "ARG_CHARS", "EXPLAIN_FIELDS", "MAX_CHARS", "SYSTEM", "BinderUnavailable", "RequestBinder", "cut", "whole"]
