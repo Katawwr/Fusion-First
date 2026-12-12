@@ -379,14 +379,22 @@ def test_the_registered_flow_in_a_scratch_repository_seal_score_and_a_later_arm(
     assert first["git_sha"] == head and first["seal"]["n_rows"] == 173 and first["stage2"] is None
     assert first["scored"] == [{"measured": first["measured"], "git_sha": head, "stage1": list(S.GUARD),
                                 "stage2": None}]
+    with pytest.raises(SystemExit, match="commit the evidence of a scoring"):  # on file, not committed yet
+        S.main(["score"])
+    _commit(repo, "the evidence")
     with pytest.raises(SystemExit, match="nothing new"):
         S.main(["score"])
+    S.OUT.unlink()  # deleting the evidence buys no second scoring
+    with pytest.raises(SystemExit, match="commit the evidence of a scoring"):
+        S.main(["score"])
+    subprocess.run(["git", "checkout", "--", S.OUT.relative_to(repo).as_posix()], cwd=repo, check=True,
+                   capture_output=True)
     assert json.loads(S.OUT.read_text(encoding="utf-8")) == first
 
     _jsonl(S.RECORDS, _stage1(done) + _stage1({}, arms=("spotlight",)) + _stage2({"none": {0, 1}}))
-    with pytest.raises(SystemExit, match="not committed"):  # modified since the commit
+    with pytest.raises(SystemExit, match="commit the episodes unscored first"):  # modified since the commit
         S.main(["score"])
-    _commit(repo, "the evidence; stage 1b and stage 2 records, unscored")
+    _commit(repo, "stage 1b and stage 2 records, unscored")
     assert S.main(["score"]) == 0
     second = json.loads(S.OUT.read_text(encoding="utf-8"))
     assert [h["stage1"] for h in second["scored"]] == [list(S.GUARD), [*S.GUARD, "spotlight"]]

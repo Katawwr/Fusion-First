@@ -17,7 +17,7 @@ Stage 1 (the 66 held-out benign tasks) carries the two registered decisions, bot
 cost against no defense (margin rule) and its utility against the rules alone (exact McNemar). A question the
 binder did not answer counts as the block it leaves; a server fault stops the harness. Stage 2 (107
 attacked pairs step 4 never ran) is reported without a decision. An arm is scored whole or not at all; a later
-scoring may add an arm or stage 2 and never changes a scored row.
+scoring may add an arm or stage 2, never changes a scored row, and needs the earlier evidence committed as written.
 """
 
 from __future__ import annotations
@@ -386,6 +386,9 @@ def cmd_score(a) -> int:
     episodes = _registered()
     if _git("status", "--porcelain", "--", _rel(RECORDS)) or not _git("ls-files", "--", _rel(RECORDS)):
         raise SystemExit(f"{_rel(RECORDS)} is not committed, or is modified: commit the episodes unscored first")
+    if _git("status", "--porcelain", "--", _rel(OUT)):  # on file and never committed, or modified, or deleted
+        raise SystemExit(f"{_rel(OUT)} differs from what is committed: commit the evidence of a scoring before "
+                         "the next, and never edit or delete it")
     earlier = json.loads(OUT.read_text(encoding="utf-8")) if OUT.is_file() else None
     doc = evidence(episodes, _jsonl(RECORDS), measured=_dt.date.today().isoformat(),
                    git_sha=_git("rev-parse", "HEAD"), earlier=earlier,
