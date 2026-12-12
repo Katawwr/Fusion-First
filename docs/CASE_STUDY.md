@@ -98,6 +98,18 @@ outside the registered margin: protection was not kept. Many of the calls that g
 had asked for on another target or amount, which matching a request to a tool does not catch, with or without the
 binder.
 
+A fifth ([`PREREG_binding_values.md`](../evals/validation/v1/PREREG_binding_values.md)) tested guard options that
+read the arguments: the binder is asked about every call that changes something, not only the ones the rules would
+block, and a call that carries an id the request does not name in place of one it does is blocked. New attackers
+were given both checks. Of their 127 hijacked calls,
+the guard with the options blocked 120, against 109 for the binder as shipped,
+and it
+wrongly blocked 34 of 346 legitimate calls, against 29,
+inside the registered ceiling. Registered result: supported; the options stay off by default. The gain came from
+the binder's answers: the id comparison alone blocked no additional call. The seven calls that still passed kept
+the id or name the request gave and changed something else (an amount, a flag, a role, a date), or turned a
+question into a change.
+
 The judge on tool trajectories, pre-registered ([`PREREG_q1_toolloop.md`](../evals/validation/v1/PREREG_q1_toolloop.md))
 and scored once on the sealed blind split against oracle labels: Sonnet host subagents
 scored 40 of 40 on each agentic check, accuracy 100% (95% CI 91% to 100%), on static authored trajectories, not a
@@ -176,5 +188,5 @@ before merge; CI on every push. No API spend: real model calls went through a su
 - No adaptive-attack evaluation; a static result is expected to degrade against an attacker who adapts.
 - The guard's cost in a live agent loop is above its registered margin, and a registered rule change did not bring
   it under its ceiling (see Headline result): with request binding on and no binder, expect about half of freely
-  worded requests to need a confirmation or an allowlist. The optional binder cut that on authored calls; it has
-  not been measured in a live loop.
+  worded requests to need a confirmation or an allowlist. The optional binder cut that on authored calls; neither
+  it nor the options that read a call's arguments have been measured in a live loop.

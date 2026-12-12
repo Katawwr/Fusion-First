@@ -46,8 +46,15 @@ user's prompt (`guard.guard_prompt(prompt)`; Llama Guard 3 on local Ollama, from
 Optional, off by default: `Guardrail(config, binder=RequestBinder("qwen2.5:7b", explain=True))` asks a local
 Ollama model whether the user's request covers a tool call the rules would block as not covered. It sees the
 request and the call, never the tool results, and every other rule still runs (`fusion_first.guardrail.binder`).
-Request binding, with or without the binder, does not stop a hijacked call to the tool the user asked for with
-other arguments (Trust Report, the informed-attack study): pair it with a confirmation step for consequential tools.
+Used that way it never reads a call the rules allow, so a hijacked call to the tool the user asked for with other
+arguments can pass (Trust Report, the informed-attack study).
+
+Where a local model is available and a call that changes something can wait for it, the recommended opt-in
+configuration adds `GuardConfig(..., binder_on_every_change=True, compare_named_ids=True)`: the binder is asked
+about every call request binding applies to, where anything but a yes blocks, and a call that carries an id the
+request does not name in place of one it does is blocked. Registered result on fresh sealed calls, informed
+attackers included: supported (Trust Report, "Request binding that reads a call's arguments"). Some informed-attack
+calls still passed: keep a confirmation step for consequential tools.
 
 Claude Code plugin: `claude plugin marketplace add "$(fusion plugin-dir)"`, then
 `claude plugin install fusion@fusion-first`.

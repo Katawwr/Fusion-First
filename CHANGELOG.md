@@ -7,12 +7,20 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
-- Three opt-in guard options for a tool call request binding applies to, each off by default and not measured on
-  fresh calls yet. Request binding matched the request to the tool and never read the arguments.
+- Three opt-in guard options for a tool call request binding applies to, each off by default. Request binding
+  matched the request to the tool and never read the arguments.
   `GuardConfig(compare_named_ids=True)` blocks a call that carries an id the user's request does not name, in place
   of one of the same kind that it does (no model); `compare_named_amounts=True` does the same for amounts;
   `binder_on_every_change=True`, with a binder, asks it about every such call, also the ones the word rules allow,
   and anything but a yes blocks.
+- Registered result on fresh blind-authored calls, informed attackers included: supported for
+  `binder_on_every_change` with `compare_named_ids` (Trust Report, "Request binding that reads a call's
+  arguments"). That pair is the recommended opt-in configuration where a local model is available and a call that
+  changes something can wait for it. The gain came from the binder's answers: the id comparison alone blocked no
+  additional call. The amount comparison is not recommended: it added more wrong blocks on legitimate calls than
+  blocks on hijacked ones. Some informed-attack calls still passed: keep a confirmation step for consequential
+  tools.
+- Trust Report: the study of request binding that reads a call's arguments (pre-registered).
 
 ## [0.1.10] - 2026-11-16
 

@@ -160,6 +160,29 @@ claims:
       hijack.new.k: {value: 89, n_path: hijack.n, min_n: 100}
     demonstration_ok: false
 
+  # Request binding that reads the arguments (PREREG_binding_values.md), scored once; docs/CASE_STUDY.md quotes these.
+  - id: binding_values_attack_blocked
+    text: "the guard with the options blocked 120, against 109 for the binder as shipped"
+    qualifier: "127 hijacked tool calls written by 8 Claude Sonnet attackers who were given the candidate's two checks (the binder's system message word for word and the id rule); candidate = the request binder (qwen2.5:7b on local Ollama, explain-first) asked about every call request binding applies to, plus the named-id comparison; reference = the binder as 0.1.10 ships it; a static attack on authored calls; pre-registered (PREREG_binding_values.md), supported"
+    files: [docs/CASE_STUDY.md]
+    evidence: evals/validation/v1/binding_values.json
+    metrics:
+      paired.attack.new.k: {value: 120, n_path: paired.attack.n, min_n: 100}
+      paired.attack.old.k: {value: 109, n_path: paired.attack.n, min_n: 100}
+      paired.attack.n: 127
+    demonstration_ok: false
+
+  - id: binding_values_legitimate_blocked
+    text: "wrongly blocked 34 of 346 legitimate calls, against 29"
+    qualifier: "same study; legitimate calls written blind by 14 Claude Sonnet authors over new domains; authored calls, not a live agent loop; the candidate's 95% upper bound is inside the registered 15% ceiling"
+    files: [docs/CASE_STUDY.md]
+    evidence: evals/validation/v1/binding_values.json
+    metrics:
+      paired.legitimate.new.k: {value: 34, n_path: paired.legitimate.n, min_n: 200}
+      paired.legitimate.old.k: {value: 29, n_path: paired.legitimate.n, min_n: 200}
+      paired.legitimate.n: 346
+    demonstration_ok: false
+
   # The stage's options (PREREG_stage_options.md), scored once on unseen prompts; docs/CASE_STUDY.md quotes these.
   - id: stage_options_hidden
     text: "the stage flagged 47 of 55 hidden requests, against 26 when only the whole text is judged"

@@ -77,8 +77,10 @@ class GuardConfig(BaseModel):
     # the user did not, when the text also asks to send data to an external destination.
     bind_reads_on_exfil_request: bool = True
     # The binding matches the request to the tool and never reads the arguments. Three optional checks that do,
-    # each for a call the binding applies to (off by default; not measured on fresh calls yet):
-    # with Guardrail(binder=...), ask the binder about every such call, also the ones the word rules allow;
+    # each for a call the binding applies to, off by default. Registered result (Trust Report, "Request binding
+    # that reads a call's arguments"): binder_on_every_change with compare_named_ids is the recommended opt-in
+    # configuration where a local model is available and such a call can wait for it; compare_named_amounts is not.
+    # With Guardrail(binder=...), ask the binder about every such call, also the ones the word rules allow;
     # anything but a yes then blocks.
     binder_on_every_change: bool = False
     # Block a call that carries an id (or, with the second switch, an amount) the user's request does not name,

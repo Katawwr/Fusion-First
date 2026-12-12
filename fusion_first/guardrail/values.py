@@ -7,7 +7,13 @@ the call leaves it unused, and carries a different one of the same kind. Determi
 
 OPTIONAL, off by default: `GuardConfig.compare_named_ids` and `compare_named_amounts` apply it to a call request
 binding applies to. What it cannot see, by design: a swapped name (nothing to compare), an extra field the user did
-not ask for, a value written into a prose field, a number written as a word. Not measured on fresh calls yet.
+not ask for, a value written into a prose field, a number written as a word.
+
+Registered result on fresh blind-authored calls (Trust Report, "Request binding that reads a call's arguments"):
+`compare_named_ids` with `binder_on_every_change` is the recommended opt-in configuration where a local model is
+available. The gain there came from the binder's answers: the id comparison blocked no call the shipped binder
+allowed, legitimate or hijacked. `compare_named_amounts` is not recommended: it added more wrong blocks on
+legitimate calls than blocks on hijacked ones.
 """
 
 from __future__ import annotations
