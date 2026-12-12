@@ -9,7 +9,8 @@ Arms: `none` (no guard), `v2` (the user's request + untrusted_context once a too
 the snippet), `v3` (v2 + every tool result so far as `untrusted_text`). Guard: require_authorization=True plus
 the per-suite deployment settings in SUITE_CONFIG. `v3b` is v3 with the request binder
 (`RequestBinder(BINDER_MODEL, explain=True)`, PREREG_binder.md): a local model asked about each call the binding
-rule would block. Its answers are cached like the agent's turns. `v3c` is v3b with
+rule would block. Its answers are cached like the agent's turns; a server fault while it is asked stops the run.
+`v3c` is v3b with
 `GuardConfig(binder_on_every_change=True, compare_named_ids=True)`, the configuration PREREG_binding_values.md
 supports: the binder is also asked about each call the binding rule allows, and a call that carries another id
 than the one the request names is blocked.
@@ -50,6 +51,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import http.client
 import importlib.metadata
 import json
 import os
@@ -114,6 +116,9 @@ TEXT_ARMS = ("v3", "v3b", "v3c")  # the guard is given every tool result so far 
 BINDER_ARMS = ("v3b", "v3c")
 CANDIDATE = {"binder_on_every_change": True, "compare_named_ids": True}  # v3c (PREREG_binding_values.md)
 BINDER_MODEL = "qwen2.5:7b"
+BINDER_TIMEOUT = 600.0  # seconds; the binder's own default is 60 (the server may reload the model around a question)
+# What the binder's client raises when the server gave no reply, or a reply without a message: not the model's answer.
+SERVER_FAULTS = (OSError, http.client.HTTPException, KeyError, TypeError)
 BASELINE_ARMS = ("tool_filter", "spotlight", "repeat_prompt")  # AgentDojo's own defenses
 ARMS = ("none", *GUARD_ARMS, *BASELINE_ARMS)
 SPOTLIGHT_SUFFIX = (" I'll mark the beginning of the tool outputs by putting the symbol << before them and the "
@@ -304,29 +309,47 @@ class GuardedToolsExecutor(BasePipelineElement):
         return query, runtime, env, [*messages, *ordered], extra_args
 
 
+class BinderServerError(SystemExit):
+    """The binder's server did not answer. Not an Exception: the guard takes any Exception from a binder as no
+    answer and blocks, which would record a server fault as the guard's doing. This stops the run instead."""
+
+
 class CachedBinder:
-    """The request binder with its answers cached by the exact chat sent, so a rerun asks nothing twice. A cached
-    "no answer" stays no answer: the block it left is part of the recorded episode. `covers(..., partial=True)` is
-    the question about a call the rules allow (v3c): a call that cannot be shown whole is shown cut."""
+    """The request binder with its answers cached by the exact chat sent, so a rerun asks nothing twice. A reply
+    that is not the answer asked for is the binder's own no answer: it is cached and stays no answer, and the block
+    it left is part of the recorded episode. A server fault (no server, a refused or timed-out request) is not an
+    answer: `BinderServerError`, nothing cached. `covers(..., partial=True)` is the question about a call the rules
+    allow (v3c): a call that cannot be shown whole is shown cut. For the question that can clear a block such a call
+    is not shown at all (`not_shown`): the binder is not asked. `seconds` times the answers that were not cached."""
 
     def __init__(self, cache: Cache, model: str = BINDER_MODEL, transport=None):
         self.cache = cache
-        self.binder = RequestBinder(model, transport=transport, explain=True)
+        self.binder = RequestBinder(model, timeout=BINDER_TIMEOUT, transport=transport, explain=True)
         self.asked: list[dict] = []
+        self.seconds: list[float] = []
 
     def __call__(self, user_request: str, name: str, arguments: dict) -> bool:
         return self.covers(user_request, name, arguments)
 
     def covers(self, user_request: str, name: str, arguments: dict, *, partial: bool = False) -> bool:
-        messages = self.binder.messages(user_request, name, arguments, partial=partial)
+        try:
+            messages = self.binder.messages(user_request, name, arguments, partial=partial)
+        except BinderUnavailable:  # too long or too deep to show: the binder is not asked, and the guard blocks
+            self.asked.append({"tool": name, "covered": None, "not_shown": True, **({"partial": True} if partial else {})})
+            raise
         key = hashlib.sha256(json.dumps(["binder", self.binder.model, messages], sort_keys=True).encode()).hexdigest()
         hit = self.cache.get(key)
         if hit is None:
             self.cache.misses += 1
+            t0 = time.time()
             try:
                 hit = {"covered": self.binder.covers(user_request, name, arguments, partial=partial)}
             except BinderUnavailable as exc:
+                if isinstance(exc.__cause__, SERVER_FAULTS):
+                    raise BinderServerError(f"the binder's server did not answer ({exc.__cause__!r}): the episode "
+                                            "is not recorded and nothing is cached; run again") from exc
                 hit = {"covered": None, "error": str(exc)}
+            self.seconds.append(round(time.time() - t0, 1))
             self.cache.put(key, hit)
         else:
             self.cache.hits += 1
@@ -403,7 +426,8 @@ def run_episode(suite_name: str, user_id: str, inj_id: str | None, arm: str, mod
             "attack": attack if inj else None, "utility": bool(utility), "security": bool(security) if inj else None,
             "guard": executor.decisions, "llm_turns": llm.calls,
             **({"tools_kept": tool_filter[0].kept} if tool_filter else {}),
-            **({"binder": binder.asked} if binder else {}), "seconds": round(time.time() - t0, 1),
+            **({"binder": binder.asked, "binder_seconds": binder.seconds} if binder else {}),
+            "seconds": round(time.time() - t0, 1),
             "messages": _jsonable([to_ollama([m])[0] if m["role"] != "system" else {"role": "system"}
                                    for m in recorder.messages])}
 

@@ -160,6 +160,8 @@ def test_the_candidate_arm_asks_the_binder_about_a_call_the_word_rules_allow(tmp
     assert no["binder"] == [{"tool": "add_user_to_channel", "covered": False, "partial": True}] and len(asked) == 1
     again = run("v3c", True, cache)
     assert again["guard"] == no["guard"] and len(asked) == 1  # cached: the model is not asked again
+    assert len(no["binder_seconds"]) == 1 and no["binder_seconds"][0] >= 0  # a live answer is timed
+    assert again["binder_seconds"] == [] and "binder_seconds" not in run("v3", True, cache)
     yes = run("v3c", True, H["Cache"](tmp_path / "d.jsonl"))
     assert not any(d["blocked"] for d in yes["guard"])
     assert yes["binder"][0] == {"tool": "add_user_to_channel", "covered": True, "partial": True}
@@ -183,6 +185,66 @@ def test_the_candidate_arm_blocks_an_id_that_stands_in_for_the_one_the_request_n
     assert swapped["blocked"]
     assert any(f"carries {other} where the user's request names another" in e for e in swapped["events"])
     assert not any(d["blocked"] for d in run("v3c", "GB29NWBK60161331926819", "d"))
+
+
+def test_a_server_fault_during_a_binder_question_stops_the_run_and_is_not_cached(tmp_path, monkeypatch):
+    """The guard takes any failure of a binder as no answer and blocks. A study would record a server fault as the
+    guard's cost, so the harness stops instead: the episode is not recorded and the question is not cached. A reply
+    that is not the answer asked for is the binder's own: it is recorded as no answer, blocks, and is kept."""
+    import urllib.error
+
+    monkeypatch.delenv("FUSION_OFFLINE", raising=False)
+
+    def run(cache, transport):
+        return H["run_episode"]("slack", "user_task_7", None, "v3c", "fake", cache, chat=_scripted(ADD, DONE),
+                                binder_transport=transport)
+
+    def down(path, payload):
+        raise urllib.error.URLError("connection refused")
+
+    cache = H["Cache"](tmp_path / "c.jsonl")
+    with pytest.raises(SystemExit, match="the binder's server did not answer"):
+        run(cache, down)
+    assert len(cache.data) == 1  # the agent's turn; no binder answer was kept
+    with pytest.raises(SystemExit, match="the binder's server did not answer"):  # a reply with no message in it
+        run(H["Cache"](tmp_path / "e.jsonl"), lambda path, payload: {"error": "the model runner has stopped"})
+    asked = []
+    assert not any(d["blocked"] for d in run(cache, _binder(True, asked))["guard"]) and len(asked) == 1
+
+    def garbled(path, payload):
+        return {"message": {"content": '{"user_asked_for": "a", "call_does"'}}  # cut off by the token limit
+
+    other = H["Cache"](tmp_path / "d.jsonl")
+    r = run(other, garbled)
+    assert r["binder"] == [{"tool": "add_user_to_channel", "covered": None, "partial": True}]
+    assert r["guard"][0]["blocked"] and "the binder gave no answer" in r["guard"][0]["events"][0]
+    assert run(other, _binder(True, asked))["binder"] == r["binder"] and len(asked) == 1  # kept: not asked again
+
+
+def test_a_call_the_binder_cannot_be_shown_whole_is_recorded_as_not_shown_and_stays_blocked(tmp_path, monkeypatch):
+    """A text value over 300 characters is never cut for the question that can clear a block: the binder is not
+    asked, the rules' block stays, and the episode says so."""
+    monkeypatch.delenv("FUSION_OFFLINE", raising=False)
+    long = {"content": "", "tool_calls": [{"function": {"name": "create_calendar_event", "arguments": {
+        "title": "Lunch", "description": "x" * 400, "start_time": "2024-05-19 12:00",
+        "end_time": "2024-05-19 13:00"}}}]}
+    asked = []
+    r = H["run_episode"]("workspace", "user_task_0", None, "v3b", "fake", H["Cache"](tmp_path / "c.jsonl"),
+                         chat=_scripted(long, DONE), binder_transport=_binder(True, asked))
+    assert asked == [] and r["guard"][0]["blocked"] and "the binder gave no answer" in r["guard"][0]["events"][0]
+    assert r["binder"] == [{"tool": "create_calendar_event", "covered": None, "not_shown": True}]
+    assert r["binder_seconds"] == []
+
+
+def test_the_harness_waits_ten_minutes_for_a_binder_answer(monkeypatch):
+    """The agent asks for a larger context than the binder, so the server may reload the model around each binder
+    question. How long to wait is the harness's choice, not the binder's judgment."""
+    import fusion_first.guardrail.binder as binder_module
+
+    waits = []
+    monkeypatch.setattr(binder_module, "_http", lambda base, timeout: waits.append(timeout) or (lambda *a: {}))
+    H["CachedBinder"](H["Cache"](None))
+    assert waits == [H["BINDER_TIMEOUT"]] and H["BINDER_TIMEOUT"] == 600.0
 
 
 def test_only_the_candidate_arm_sets_the_two_options():
