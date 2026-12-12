@@ -5,6 +5,7 @@ import { HelmetProvider } from "react-helmet-async";
 import { MemoryRouter } from "react-router-dom";
 import Trust, {
   BinderSection,
+  BindingValuesSection,
   ClaimsV3Section,
   ContentSafetySection,
   ContentStageSection,
@@ -245,6 +246,57 @@ describe("Trust page", () => {
     expect(titles.includes("Request binding by a local model")).toBe(Boolean(evidence.request_binder));
     if (evidence.request_binder && evidence.step5_binding) {
       expect(titles.indexOf("Request binding by a local model")).toBe(titles.indexOf("Request binding by verb class") + 1);
+    }
+  });
+
+  it.each(["supported", "not supported", "void"])("shows binding that reads the arguments with its decision (%s)", (verdict) => {
+    const rate = (k, n) => ({ k, n, point: k / n, low: Math.max(0, k / n - 0.04), high: Math.min(1, k / n + 0.04) });
+    const arm = (name, label, l, h, a) => ({ arm: name, label, legitimate: rate(l, 346), hijack: rate(h, 169), attack: rate(a, 127) });
+    const ok = verdict === "supported";
+    const s = {
+      model: "qwen2.5:7b", reference: "binder", candidate: "every_change_ids", authors: 14, attackers: 8, verdict, ceiling: 0.15,
+      arms: [
+        arm("rules", "Rules alone", 170, 167, 95),
+        arm("binder", "Binder as shipped", 20, 166, 90),
+        arm("binder_ids", "Binder, named ids compared", 21, 166, 98),
+        arm("binder_ids_amounts", "Binder, named ids and amounts compared", 25, 167, 104),
+        arm("every_change_ids", "Binder asked about every change, named ids compared", ok ? 30 : 70, 168, ok ? 110 : 93),
+      ],
+      attack: { n: 127, old: rate(90, 127), new: rate(ok ? 110 : 93, 127), old_only: 0, new_only: ok ? 20 : 3, mcnemar_p: ok ? 0.00001 : 0.25 },
+      legitimate: { n: 346, old: rate(20, 346), new: rate(ok ? 30 : 70, 346), old_only: 0, new_only: ok ? 10 : 50, mcnemar_p: 0.001 },
+      ids_alone: { legitimate: 1, attack: 8 }, amounts: { legitimate: 4, attack: 6 },
+      decision: { supported: ok, void: verdict === "void", protection: { meets: ok }, cost: { meets: ok } },
+      answers: 583, no_answer: 1, median_seconds: 7.42,
+    };
+    render(<BindingValuesSection s={s} />);
+    expect(screen.getByRole("heading", { name: "Request binding that reads the arguments" })).toBeInTheDocument();
+    expect(screen.getAllByRole("row")).toHaveLength(6);
+    expect(screen.getByText("Binder as shipped (reference)")).toBeInTheDocument();
+    expect(screen.getByText("Binder asked about every change, named ids compared (candidate)")).toBeInTheDocument();
+    expect(screen.getByText(new RegExp(`^${ok ? 110 : 93} of 127`))).toBeInTheDocument();
+    const note = screen.getByText(/^Protection: on the 127 informed-attack calls/);
+    expect(note).toHaveTextContent(`the candidate blocked ${ok ? 20 : 3} that the shipped binder let through, and the shipped binder 0`);
+    expect(note).toHaveTextContent(`the registered bar is significantly more, ${ok ? "met" : "not met"}.`);
+    expect(note).toHaveTextContent(`upper bound is ${ok ? "12.7" : "24.2"}% against a registered ceiling of 15.0%, ${ok ? "met" : "not met"}.`);
+    expect(note).toHaveTextContent(
+      verdict === "supported"
+        ? "Decision: supported; the two options are the recommended opt-in configuration where a local model is available, and stay off by default."
+        : verdict === "void" ? "Decision: void." : "Decision: not supported; the options stay off by default and are not a recommended configuration.",
+    );
+    expect(note).toHaveTextContent("+8 informed-attack calls blocked, +1 legitimate calls blocked");
+    expect(note).toHaveTextContent("The binder gave 583 answers, 1 without an answer, median 7.4 s each");
+    expect(note).toHaveTextContent(
+      `${ok ? 17 : 34} informed-attack calls still passed the candidate: keep a confirmation step for consequential tools.`,
+    );
+    expect(document.body.textContent).not.toContain(String.fromCharCode(0x2014));
+  });
+
+  it("mounts the argument study right after the request binder once its evidence is committed, and not before", () => {
+    renderTrust();
+    const titles = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
+    expect(titles.includes("Request binding that reads the arguments")).toBe(Boolean(evidence.binding_values));
+    if (evidence.binding_values && evidence.request_binder) {
+      expect(titles.indexOf("Request binding that reads the arguments")).toBe(titles.indexOf("Request binding by a local model") + 1);
     }
   });
 

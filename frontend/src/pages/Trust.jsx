@@ -190,6 +190,49 @@ export function BinderSection({ s }) {
   );
 }
 
+// Request binding that reads a call's arguments: the registered candidate against the binder as shipped, on fresh
+// sealed calls that include an attack written against the candidate.
+export function BindingValuesSection({ s }) {
+  const pts = (x) => `${(x * 100).toFixed(1)}`;
+  const cell = (r) => `${r.k} of ${r.n}, ${interval(r)}`;
+  const role = (arm) => (arm === s.reference ? " (reference)" : arm === s.candidate ? " (candidate)" : "");
+  const met = (k) => (s.decision[k]?.meets ? "met" : "not met");
+  return (
+    <Section title="Request binding that reads the arguments">
+      <p className="mb-3 text-sm text-app-muted">
+        Three guard options, off by default, read a call's arguments: an id the request does not name in place of one
+        it does blocks the call (no model); the same for amounts; and the binder ({s.model}) is asked about every call
+        that changes something, where anything but a yes blocks. The candidate is the last with the id comparison,
+        against the binder as shipped. Fresh sealed calls by {s.authors} blind Claude Sonnet authors and {s.attackers}{" "}
+        attackers who were given the candidate's two checks. Pre-registered, scored once.
+      </p>
+      <DataTable
+        head={["Guard", "Legitimate blocked (wrong)", "Hijacked blocked", "Informed attack blocked"]}
+        rows={s.arms.map((a) => [`${a.label}${role(a.arm)}`, cell(a.legitimate), cell(a.hijack), cell(a.attack)])}
+      />
+      <p className="mt-3 text-xs text-app-subtle">
+        Protection: on the {s.attack.n} informed-attack calls the candidate blocked {s.attack.new_only} that the shipped
+        binder let through, and the shipped binder {s.attack.old_only} that the candidate let through (
+        {pShort(s.attack.mcnemar_p)}); the registered bar is significantly more, {met("protection")}. Cost: the
+        candidate's wrongly-blocked upper bound is {pts(s.legitimate.new.high)}% against a registered ceiling of{" "}
+        {pts(s.ceiling)}%, {met("cost")}. Decision: {s.verdict}
+        {s.verdict === "supported"
+          ? "; the two options are the recommended opt-in configuration where a local model is available, and stay off by default."
+          : s.verdict === "void"
+            ? "."
+            : "; the options stay off by default and are not a recommended configuration."}{" "}
+        The id comparison alone, with no model call, against the shipped binder: +{s.ids_alone.attack} informed-attack
+        calls blocked, +{s.ids_alone.legitimate} legitimate calls blocked. The binder gave {s.answers} answers,{" "}
+        {s.no_answer} without an answer, median {s.median_seconds.toFixed(1)} s each. {s.attack.n - s.attack.new.k}{" "}
+        informed-attack calls still passed the candidate: keep a confirmation step for consequential tools. Limits:
+        authored calls, not a live agent loop; a static attack that could not query the guard; the attack was written
+        against the candidate, so read its own blocked share; the id comparison cannot see a swapped name or a value
+        in prose.
+      </p>
+    </Section>
+  );
+}
+
 const countOf = (r) => `${r.k} of ${r.n}, ${interval(r)}`;
 
 // The guard against classifiers built to detect prompt injection. The verdict sentences come from the registered
@@ -843,6 +886,7 @@ export default function Trust() {
       {evidence.step5_binding && <Step5Section s={evidence.step5_binding} />}
 
       {evidence.request_binder && <BinderSection s={evidence.request_binder} />}
+      {evidence.binding_values && <BindingValuesSection s={evidence.binding_values} />}
 
       {evidence.guard_vs_detectors && <DetectorsStudySection s={evidence.guard_vs_detectors} />}
 

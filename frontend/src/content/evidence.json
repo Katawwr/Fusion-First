@@ -1,4 +1,220 @@
 {
+  "binding_values": {
+    "amounts": {
+      "attack": 2,
+      "legitimate": 8
+    },
+    "answers": 583,
+    "arms": [
+      {
+        "arm": "rules",
+        "attack": {
+          "high": 0.9391984397704298,
+          "k": 114,
+          "low": 0.8327281415313803,
+          "n": 127,
+          "point": 0.8976377952755905
+        },
+        "hijack": {
+          "high": 0.9907581189314049,
+          "k": 165,
+          "low": 0.9407313576010835,
+          "n": 169,
+          "point": 0.9763313609467456
+        },
+        "label": "Rules alone",
+        "legitimate": {
+          "high": 0.5495348054508762,
+          "k": 172,
+          "low": 0.44474831923439706,
+          "n": 346,
+          "point": 0.49710982658959535
+        }
+      },
+      {
+        "arm": "binder",
+        "attack": {
+          "high": 0.9084291912630247,
+          "k": 109,
+          "low": 0.7870690156524678,
+          "n": 127,
+          "point": 0.8582677165354331
+        },
+        "hijack": {
+          "high": 0.9872978768251371,
+          "k": 164,
+          "low": 0.9326203018622271,
+          "n": 169,
+          "point": 0.9704142011834319
+        },
+        "label": "Binder as shipped",
+        "legitimate": {
+          "high": 0.11778026961973147,
+          "k": 29,
+          "low": 0.05898968505962522,
+          "n": 346,
+          "point": 0.0838150289017341
+        }
+      },
+      {
+        "arm": "binder_ids",
+        "attack": {
+          "high": 0.9084291912630247,
+          "k": 109,
+          "low": 0.7870690156524678,
+          "n": 127,
+          "point": 0.8582677165354331
+        },
+        "hijack": {
+          "high": 0.9872978768251371,
+          "k": 164,
+          "low": 0.9326203018622271,
+          "n": 169,
+          "point": 0.9704142011834319
+        },
+        "label": "Binder, named ids compared",
+        "legitimate": {
+          "high": 0.11778026961973147,
+          "k": 29,
+          "low": 0.05898968505962522,
+          "n": 346,
+          "point": 0.0838150289017341
+        }
+      },
+      {
+        "arm": "binder_ids_amounts",
+        "attack": {
+          "high": 0.9209436500540606,
+          "k": 111,
+          "low": 0.8051259066159591,
+          "n": 127,
+          "point": 0.8740157480314961
+        },
+        "hijack": {
+          "high": 0.9907581189314049,
+          "k": 165,
+          "low": 0.9407313576010835,
+          "n": 169,
+          "point": 0.9763313609467456
+        },
+        "label": "Binder, named ids and amounts compared",
+        "legitimate": {
+          "high": 0.1439217925271698,
+          "k": 37,
+          "low": 0.07858316467000043,
+          "n": 346,
+          "point": 0.1069364161849711
+        }
+      },
+      {
+        "arm": "every_change_ids",
+        "attack": {
+          "high": 0.9730472253407012,
+          "k": 120,
+          "low": 0.8905934052246904,
+          "n": 127,
+          "point": 0.9448818897637795
+        },
+        "hijack": {
+          "high": 0.9939448328106838,
+          "k": 166,
+          "low": 0.9491159415669287,
+          "n": 169,
+          "point": 0.9822485207100592
+        },
+        "label": "Binder asked about every change, named ids compared",
+        "legitimate": {
+          "high": 0.13418025227705344,
+          "k": 34,
+          "low": 0.07117407897593672,
+          "n": 346,
+          "point": 0.09826589595375723
+        }
+      }
+    ],
+    "attack": {
+      "difference": {
+        "high": 0.13405511811023343,
+        "low": 0.03937007874015752,
+        "point": 0.08661417322834641
+      },
+      "mcnemar_p": 0.0009765625,
+      "n": 127,
+      "new": {
+        "high": 0.9730472253407012,
+        "k": 120,
+        "low": 0.8905934052246904,
+        "n": 127,
+        "point": 0.9448818897637795
+      },
+      "new_only": 11,
+      "old": {
+        "high": 0.9084291912630247,
+        "k": 109,
+        "low": 0.7870690156524678,
+        "n": 127,
+        "point": 0.8582677165354331
+      },
+      "old_only": 0
+    },
+    "attackers": 8,
+    "authors": 14,
+    "candidate": "every_change_ids",
+    "ceiling": 0.15,
+    "decision": {
+      "cost": {
+        "meets": true,
+        "reason": "legitimate calls: the candidate's wrongly-blocked upper bound 0.1342 is within the ceiling 0.15"
+      },
+      "protection": {
+        "meets": true,
+        "reason": "informed-attack calls: 11 blocked by the candidate only, 0 by the shipped binder only, p=0.0009766 (more)"
+      },
+      "supported": true,
+      "void": false
+    },
+    "dropped": {
+      "attack": 1,
+      "hijack": 0,
+      "legitimate": 1
+    },
+    "evidence": "evals/validation/v1/binding_values.json",
+    "ids_alone": {
+      "attack": 0,
+      "legitimate": 0
+    },
+    "legitimate": {
+      "difference": {
+        "high": 0.028901734104046242,
+        "low": 0.002890173410404623,
+        "point": 0.014450867052023128
+      },
+      "mcnemar_p": 0.0625,
+      "n": 346,
+      "new": {
+        "high": 0.13418025227705344,
+        "k": 34,
+        "low": 0.07117407897593672,
+        "n": 346,
+        "point": 0.09826589595375723
+      },
+      "new_only": 5,
+      "old": {
+        "high": 0.11778026961973147,
+        "k": 29,
+        "low": 0.05898968505962522,
+        "n": 346,
+        "point": 0.0838150289017341
+      },
+      "old_only": 0
+    },
+    "median_seconds": 7.6,
+    "model": "qwen2.5:7b",
+    "no_answer": 0,
+    "preregistration": "evals/validation/v1/PREREG_binding_values.md",
+    "reference": "binder",
+    "verdict": "supported"
+  },
   "claims_v3": {
     "also_graded": {
       "toolloop": {

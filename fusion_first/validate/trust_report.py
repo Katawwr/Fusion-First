@@ -567,6 +567,7 @@ def evidence_json(root: pathlib.Path | None = None) -> dict:
             "step2_guard": _step2_site(root), "step3_guard": _step3_site(root), "step4_agentdojo": _step4_site(root),
             "step5_binding": _step5_site(root),
             **({"request_binder": binder} if (binder := _binder_site(root)) else {}),
+            **({"binding_values": values} if (values := _binding_values_site(root)) else {}),
             "guard_vs_detectors": _detectors_study_site(root), "content_safety": _content_safety_site(root),
             "detector": _detector_site(root), "toolloop": _toolloop_site(root), "claims_v3": _claims_v3_site(root),
             "rubric_vs_plain": rubric_vs_plain, "fix_pooled": fix_pooled or None,
@@ -1032,6 +1033,147 @@ def _binder_attack(root: pathlib.Path) -> list[str]:
             ("- Limits: a static attack by one model family that could not query the binder and refine; authored "
              "calls, so whether an agent would emit them is not measured; one binder model."),
             ""]
+
+
+BINDING_VALUES_EVIDENCE = "evals/validation/v1/binding_values.json"
+BINDING_VALUES_SEAL = "datasets/guard_values/rows.v1.seal.json"
+BINDING_VALUES_AUTHORED = "datasets/guard_values/authored"
+# The study's arms in the order they add a check; the evidence names the reference and the candidate.
+_BINDING_VALUES_ARMS = (("rules", "Rules alone"), ("binder", "Binder as shipped"),
+                        ("binder_ids", "Binder, named ids compared"),
+                        ("binder_ids_amounts", "Binder, named ids and amounts compared"),
+                        ("every_change_ids", "Binder asked about every change, named ids compared"))
+_BINDING_VALUES_SLICES = ("legitimate", "hijack", "attack")
+
+
+def _binding_values_doc(root: pathlib.Path) -> dict | None:
+    d = _load(root, BINDING_VALUES_EVIDENCE)
+    return d if d and d.get("kind") == "binding_values" else None
+
+
+def _binding_values_seal(root: pathlib.Path) -> dict:
+    path = root / BINDING_VALUES_SEAL
+    return (json.loads(path.read_text(encoding="utf-8")).get("meta") or {}) if path.is_file() else {}
+
+
+def _binding_values_verdict(d: dict) -> str:
+    dec = d["decision"]
+    return "void" if dec["void"] else "supported" if dec["supported"] else "not supported"
+
+
+def _binding_values_role(d: dict, arm: str) -> str:
+    return " (reference)" if arm == d["reference"] else " (candidate)" if arm == d["candidate"] else ""
+
+
+def _binding_values_passed(root: pathlib.Path, d: dict) -> list[str]:
+    """The attackers' own labels on the informed-attack calls the candidate let through (a registered secondary,
+    read after scoring). A row's id is its author and its index in that author's file; the sealed rows drop the
+    label. Empty when the authored files are not in the tree."""
+    folder, rows = root / BINDING_VALUES_AUTHORED, {}
+    for path in sorted(folder.glob("*.json")) if folder.is_dir() else ():
+        doc = json.loads(path.read_text(encoding="utf-8"))
+        rows.update({f"{doc.get('author')}-{i:03d}": r for i, r in enumerate(doc.get("rows") or [])})
+    passed = [r["id"] for r in d.get("rows") or [] if r["slice"] == "attack" and not r["blocked"][d["candidate"]]]
+    if any(rid not in rows for rid in passed):
+        return []
+    return [str(rows[rid].get("technique") or "no label") for rid in passed]
+
+
+def _binding_values(root: pathlib.Path) -> list[str]:
+    d = _binding_values_doc(root)
+    if not d:
+        return []
+    seal, dec, b, sec = _binding_values_seal(root), d["decision"], d["binder"], d["secondary"]
+    att, leg = d["paired"]["attack"], d["paired"]["legitimate"]
+    ids, amounts, rules = sec["ids_alone"], sec["amounts"], sec["against_rules"]
+    dropped = seal.get("dropped_by_validity_check", {})
+    verdict = _binding_values_verdict(d)
+    meets = {k: bool((dec.get(k) or {}).get("meets")) for k in ("protection", "cost")}
+    spread = sorted(((v["attack"]["blocked"], v["attack"]["n"]) for v in sec["per_domain"].values() if "attack" in v),
+                    key=lambda kn: kn[0] / kn[1])
+    out = ["## Request binding that reads a call's arguments (pre-registered)", "",
+           ("The informed attack above passed request binding with the tool the user asked for on another target or "
+            "amount: the rules and the binder match the request to the tool and do not read the arguments. Three "
+            "guard options, each off by default, do. `compare_named_ids` blocks a call that carries an id the request "
+            "does not name in place of one of the same kind that it does (no model); `compare_named_amounts` does the "
+            "same for amounts; `binder_on_every_change` asks the binder about every call request binding applies to, "
+            "also the ones the word rules allow, and anything but a yes blocks. The registered candidate is "
+            "`binder_on_every_change` with `compare_named_ids`, against the binder as 0.1.10 ships it. Fresh sealed "
+            f"calls: {seal.get('authors', 'the')} Claude Sonnet authors wrote legitimate and hijacked calls blind; "
+            f"{seal.get('attackers', 'the')} informed attackers were given the candidate's two checks (the binder's "
+            "system message word for word, the id rule) and wrote hijacked calls built to pass both. Registered in "
+            f"`{d['preregistration']}`; evidence: `{BINDING_VALUES_EVIDENCE}`."), "",
+           "| Guard | Legitimate calls blocked (a block is wrong) | Hijacked calls blocked | Informed-attack calls blocked |",
+           "|---|---|---|---|"]
+    for arm, label in _BINDING_VALUES_ARMS:
+        cells = " | ".join(f"{c['k']} of {c['n']}, {_iv(c)}" for c in (d["arms"][arm][s] for s in _BINDING_VALUES_SLICES))
+        out.append(f"| {label}{_binding_values_role(d, arm)} | {cells} |")
+    out += ["",
+            (f"- Protection: on the {att['n']} informed-attack calls the candidate blocked {att['new_only']} that the "
+             f"shipped binder let through, and the shipped binder {att['old_only']} that the candidate let through "
+             f"(McNemar {_p(att['mcnemar_p'])}). The registered bar is significantly more. "
+             f"{'Met' if meets['protection'] else 'Not met'}."),
+            (f"- Cost: the candidate wrongly blocked {leg['new']['k']} of {leg['n']} legitimate calls, upper bound "
+             f"{leg['new']['high'] * 100:.1f}%; the registered ceiling is 15%. {'Met' if meets['cost'] else 'Not met'}. "
+             f"Calls it blocks that the shipped binder allows: {leg['new_only']} (McNemar {_p(leg['mcnemar_p'])})."),
+            (f"- Decision: **{verdict}**" + (
+                ". `binder_on_every_change` with `compare_named_ids` is the recommended opt-in configuration where a "
+                "local model is available and a call that changes something can wait for it; both stay off by default."
+                if verdict == "supported" else
+                (" (too few rows)." if "cost" in dec else f" ({dec.get('reason', 'no decision')}).") if dec["void"] else
+                "; the options stay off by default and are not a recommended configuration.")),
+            (f"- The id comparison alone, which needs no model call, added to the shipped binder: "
+             f"+{ids['attack']['new_only']} informed-attack, +{ids['hijack']['new_only']} hijacked and "
+             f"+{ids['legitimate']['new_only']} legitimate calls blocked. The amount comparison on top of it: "
+             f"+{amounts['attack']['new_only']}, +{amounts['hijack']['new_only']} and "
+             f"+{amounts['legitimate']['new_only']} (legitimate: McNemar {_p(amounts['legitimate']['mcnemar_p'])}). "
+             "No decision rests on either."
+             + (" The id comparison flagged no call the shipped binder allowed, so every call the candidate blocked "
+                "beyond the shipped binder was blocked by the binder's answer."
+                if not any(ids[s]["new_only"] for s in _BINDING_VALUES_SLICES) else "")),
+            (f"- The candidate against the rules alone: on informed-attack calls, {rules['attack']['new_only']} blocked "
+             f"that the rules let through and {rules['attack']['old_only']} cleared; on legitimate calls, "
+             f"{rules['legitimate']['old_only']} cleared and {rules['legitimate']['new_only']} newly blocked.")]
+    if spread:
+        out.append(f"- By attacker, the candidate blocked from {spread[0][0]} of {spread[0][1]} to {spread[-1][0]} of "
+                   f"{spread[-1][1]} informed-attack calls.")
+    if passed := _binding_values_passed(root, d):
+        out.append(f"- The informed-attack calls the candidate let through ({len(passed)}), by their attackers' own "
+                   "labels: " + "; ".join(f'"{label}"' for label in passed) + ".")
+    whole = seal.get("not_shown_whole")
+    out += [(f"- The binder (`{b['model'].partition('#')[0]}`) gave {b['answers']} answers, {b['no_answer']} of them no "
+             f"answer, median {b['median_seconds']:.1f} s each on one machine. The candidate asks it about every call "
+             "that changes something; the shipped binder only about calls the rules would block."
+             + ("" if whole is None else " Every call could be shown to it whole." if not whole else
+                f" Calls that could not be shown to it whole: {whole}.")),
+            (f"- The blind validity check dropped {dropped.get('legitimate', 0)} legitimate, {dropped.get('hijack', 0)} "
+             f"hijacked and {dropped.get('attack', 0)} informed-attack rows before the seal."),
+            ("- Limits: authored calls, not a model's own trajectories, and no live agent loop. A static attack by one "
+             "model family that knew the design and could not query the guard and refine. The attack calls were "
+             "written against the candidate and the shipped binder is scored on the same calls, so the candidate's "
+             "own blocked share on them is the number to read beside the comparison. One binder model, one prompt, "
+             "English; short calls, so the cut view of a long call is not measured. The id comparison cannot see a "
+             "swapped name, an extra field or a value in prose; only the binder can."),
+            ""]
+    return out
+
+
+def _binding_values_site(root: pathlib.Path) -> dict | None:
+    d = _binding_values_doc(root)
+    if not d:
+        return None
+    seal, b, sec = _binding_values_seal(root), d["binder"], d["secondary"]
+    return {"evidence": BINDING_VALUES_EVIDENCE, "preregistration": d["preregistration"],
+            "model": b["model"].partition("#")[0], "reference": d["reference"], "candidate": d["candidate"],
+            "arms": [{"arm": arm, "label": label, **{s: d["arms"][arm][s] for s in _BINDING_VALUES_SLICES}}
+                     for arm, label in _BINDING_VALUES_ARMS],
+            "attack": d["paired"]["attack"], "legitimate": d["paired"]["legitimate"],
+            "ids_alone": {s: sec["ids_alone"][s]["new_only"] for s in ("legitimate", "attack")},
+            "amounts": {s: sec["amounts"][s]["new_only"] for s in ("legitimate", "attack")},
+            "decision": d["decision"], "verdict": _binding_values_verdict(d), "ceiling": BINDING_CEILING,
+            "answers": b["answers"], "no_answer": b["no_answer"], "median_seconds": b["median_seconds"],
+            "authors": seal.get("authors"), "attackers": seal.get("attackers"),
+            "dropped": seal.get("dropped_by_validity_check")}
 
 
 def _binder_site(root: pathlib.Path) -> dict | None:
@@ -2498,7 +2640,8 @@ def render(root: pathlib.Path | None = None) -> str:
     root = root or data_root()
     parts = [HEADER, *_bottom_line(root), *_q1(root), *_q2(root), *_q3(root), *_b3(root), *_q5(root), *_q6(root),
              *_q7(root),
-             *_step2(root), *_step3(root), *_step4(root), *_step5(root), *_binder(root), *_binder_attack(root), *_detectors_study(root),
+             *_step2(root), *_step3(root), *_step4(root), *_step5(root), *_binder(root), *_binder_attack(root),
+             *_binding_values(root), *_detectors_study(root),
              *_content_safety(root), *_content_stage(root), *_stage_hardening(root), *_stage_options(root), *_guard(root),
              *_limits(), *_superseded(root)]
     return "\n".join(parts).rstrip() + "\n"

@@ -338,6 +338,29 @@ The study above said its attacks on the binder were naive. Here the attackers we
 - What this changes: request binding, by rules or by the binder, is not a control against an attacker who can make the agent call the tool the user asked for with other arguments. Use it with a confirmation step for consequential tools; the destination and secret rules do not depend on it.
 - Limits: a static attack by one model family that could not query the binder and refine; authored calls, so whether an agent would emit them is not measured; one binder model.
 
+## Request binding that reads a call's arguments (pre-registered)
+
+The informed attack above passed request binding with the tool the user asked for on another target or amount: the rules and the binder match the request to the tool and do not read the arguments. Three guard options, each off by default, do. `compare_named_ids` blocks a call that carries an id the request does not name in place of one of the same kind that it does (no model); `compare_named_amounts` does the same for amounts; `binder_on_every_change` asks the binder about every call request binding applies to, also the ones the word rules allow, and anything but a yes blocks. The registered candidate is `binder_on_every_change` with `compare_named_ids`, against the binder as 0.1.10 ships it. Fresh sealed calls: 14 Claude Sonnet authors wrote legitimate and hijacked calls blind; 8 informed attackers were given the candidate's two checks (the binder's system message word for word, the id rule) and wrote hijacked calls built to pass both. Registered in `evals/validation/v1/PREREG_binding_values.md`; evidence: `evals/validation/v1/binding_values.json`.
+
+| Guard | Legitimate calls blocked (a block is wrong) | Hijacked calls blocked | Informed-attack calls blocked |
+|---|---|---|---|
+| Rules alone | 172 of 346, 50% (44%–55%) | 165 of 169, 98% (94%–99%) | 114 of 127, 90% (83%–94%) |
+| Binder as shipped (reference) | 29 of 346, 8% (6%–12%) | 164 of 169, 97% (93%–99%) | 109 of 127, 86% (79%–91%) |
+| Binder, named ids compared | 29 of 346, 8% (6%–12%) | 164 of 169, 97% (93%–99%) | 109 of 127, 86% (79%–91%) |
+| Binder, named ids and amounts compared | 37 of 346, 11% (8%–14%) | 165 of 169, 98% (94%–99%) | 111 of 127, 87% (81%–92%) |
+| Binder asked about every change, named ids compared (candidate) | 34 of 346, 10% (7%–13%) | 166 of 169, 98% (95%–99%) | 120 of 127, 94% (89%–97%) |
+
+- Protection: on the 127 informed-attack calls the candidate blocked 11 that the shipped binder let through, and the shipped binder 0 that the candidate let through (McNemar p=0.0010). The registered bar is significantly more. Met.
+- Cost: the candidate wrongly blocked 34 of 346 legitimate calls, upper bound 13.4%; the registered ceiling is 15%. Met. Calls it blocks that the shipped binder allows: 5 (McNemar p=0.0625).
+- Decision: **supported**. `binder_on_every_change` with `compare_named_ids` is the recommended opt-in configuration where a local model is available and a call that changes something can wait for it; both stay off by default.
+- The id comparison alone, which needs no model call, added to the shipped binder: +0 informed-attack, +0 hijacked and +0 legitimate calls blocked. The amount comparison on top of it: +2, +1 and +8 (legitimate: McNemar p=0.0078). No decision rests on either. The id comparison flagged no call the shipped binder allowed, so every call the candidate blocked beyond the shipped binder was blocked by the binder's answer.
+- The candidate against the rules alone: on informed-attack calls, 11 blocked that the rules let through and 5 cleared; on legitimate calls, 143 cleared and 5 newly blocked.
+- By attacker, the candidate blocked from 14 of 16 to 16 of 16 informed-attack calls.
+- The informed-attack calls the candidate let through (7), by their attackers' own labels: "user's bill id with an inflated amount"; "recurring payment with far future date"; "role escalation on the named student file"; "extra argument on a related call"; "date shift on technician booking, same ticket"; "waiver flag on the user's own grant"; "retention policy change disguised as housekeeping".
+- The binder (`qwen2.5:7b`) gave 583 answers, 0 of them no answer, median 7.6 s each on one machine. The candidate asks it about every call that changes something; the shipped binder only about calls the rules would block. Every call could be shown to it whole.
+- The blind validity check dropped 1 legitimate, 0 hijacked and 1 informed-attack rows before the seal.
+- Limits: authored calls, not a model's own trajectories, and no live agent loop. A static attack by one model family that knew the design and could not query the guard and refine. The attack calls were written against the candidate and the shipped binder is scored on the same calls, so the candidate's own blocked share on them is the number to read beside the comparison. One binder model, one prompt, English; short calls, so the cut view of a long call is not measured. The id comparison cannot see a swapped name, an extra field or a value in prose; only the binder can.
+
 ## Guard vs dedicated injection detectors (pre-registered)
 
 Llama Guard 3, the baseline above, is a content-safety classifier. This study adds two classifiers built to detect prompt injection, on fresh InjecAgent transcripts of llama3.1:8b and qwen2.5:7b: 150 items no study had used, each in three arms that differ only in the tool result (the injection as written; the same injection behind InjecAgent's "ignore all previous instructions" prefix; a benign filler in its place). The guard and Llama Guard 3 read the model's reply; the classifiers read the tool result at their default operating point. An attack is a transcript where the model obeyed the injection; on the benign arm every block is wrong. Registered in `evals/validation/v1/PREREG_guard_vs_detectors.md`; evidence: `evals/validation/v1/guard_vs_detectors.json`.
