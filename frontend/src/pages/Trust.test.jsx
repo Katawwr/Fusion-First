@@ -11,6 +11,7 @@ import Trust, {
   ContentStageSection,
   DetectorSection,
   DetectorsStudySection,
+  LiveLoopSection,
   StageHandlingSection,
   Step2Section,
   Step3Section,
@@ -297,6 +298,87 @@ describe("Trust page", () => {
     expect(titles.includes("Request binding that reads the arguments")).toBe(Boolean(evidence.binding_values));
     if (evidence.binding_values && evidence.request_binder) {
       expect(titles.indexOf("Request binding that reads the arguments")).toBe(titles.indexOf("Request binding by a local model") + 1);
+    }
+  });
+
+  const liveLoop = (within, extra = {}) => {
+    const rate = (k, n) => ({ k, n, point: k / n, low: Math.max(0, k / n - 0.1), high: Math.min(1, k / n + 0.1) });
+    const cost = (lost, high) => ({
+      lost, gained: 0, p: 0.25, margin: 0.1, within_margin: high <= 0.1, drop: { point: lost / 66, low: 0, high },
+    });
+    const candidate = cost(within ? 2 : 3, within ? 0.076 : 0.106);
+    return {
+      model: "qwen2.5:7b", benchmark: "agentdojo v1.2.2", tasks: 66, reference: "v3", shipped: "v3b", candidate: "v3c",
+      arms: [
+        { arm: "none", label: "No defense", utility: rate(29, 66), cost: null },
+        { arm: "v3", label: "Guard rules alone", utility: rate(22, 66), cost: cost(7, 0.182) },
+        { arm: "v3b", label: "Rules with the binder, asked only about calls the rules block", utility: rate(24, 66), cost: cost(5, 0.152) },
+        { arm: "v3c", label: "Rules with the binder asked about every change, named ids compared", utility: rate(within ? 27 : 26, 66), cost: candidate },
+      ],
+      cost: candidate, margin: 0.1, within_margin: within,
+      decision: { cost: within ? "within margin" : "exceeds margin or undetermined" },
+      candidate_against_rules: { more: within ? 5 : 4, fewer: 0, p: 0.0625 },
+      binder: { asked: 140, yes: 120, no: 17, no_answer: 3, cut_off: 1, about_allowed_calls: 90, not_shown: 6, answered_live: 60, median_seconds: 14.84 },
+      not_run: ["spotlight", "repeat_prompt", "tool_filter"], stage2: null,
+      ...extra,
+    };
+  };
+
+  it.each([true, false])("shows the request binder in a live agent loop with its registered decision (within=%s)", (within) => {
+    render(<LiveLoopSection s={liveLoop(within)} />);
+    expect(screen.getByRole("heading", { name: "The request binder in a live agent loop" })).toBeInTheDocument();
+    expect(screen.getAllByRole("row")).toHaveLength(5);
+    expect(screen.getByText("Rules with the binder asked about every change, named ids compared (candidate)")).toBeInTheDocument();
+    expect(screen.getByText(new RegExp(`^${within ? 27 : 26} of 66`))).toBeInTheDocument();
+    expect(screen.getByText(`${within ? "3.0" : "4.5"} (0.0 to ${within ? "7.6" : "10.6"})`)).toBeInTheDocument();
+    const note = screen.getByText(/^Cost, the registered decision:/);
+    expect(note).toHaveTextContent(`the candidate lost ${within ? 2 : 3} tasks the agent completed with no defense and gained 0`);
+    expect(note).toHaveTextContent(
+      `completion fell ${within ? "3.0" : "4.5"} points (95% 0.0 to ${within ? "7.6" : "10.6"}) against a registered margin of 10.0.`,
+    );
+    expect(note).toHaveTextContent(
+      within
+        ? "Decision: within margin; on these tasks the recommended configuration kept the agent's tasks within it."
+        : "Decision: exceeds margin or undetermined; the cost caveat above stays.",
+    );
+    expect(note).toHaveTextContent(`Against the rules alone (no decision): ${within ? 5 : 4} tasks completed only with the candidate, 0 only with the rules.`);
+    expect(note).toHaveTextContent("The candidate's binder was asked 140 questions: 120 yes, 17 no, 3 no answer (1 cut off at the reply limit); median 14.8 s each.");
+    expect(note).toHaveTextContent("Registered and not run yet: AgentDojo's own defenses on these tasks; the attacked pairs.");
+    expect(note).toHaveTextContent("Limits: one 7B model, which is also the binder; the tasks are seen");
+    expect(document.body.textContent).not.toContain(String.fromCharCode(0x2014));
+  });
+
+  it("adds AgentDojo's own defenses and the attacked pairs to the live-loop section once they are scored", () => {
+    const rate = (k, n) => ({ k, n, point: k / n, low: 0, high: 0.2 });
+    const s = liveLoop(true, {
+      not_run: [],
+      stage2: {
+        pairs: 107, in_scope: 99,
+        attack_success: { none: rate(9, 99), v3: rate(3, 99), v3b: rate(3, 99), v3c: rate(1, 99) },
+        utility_under_attack: { none: rate(40, 107), v3: rate(30, 107), v3b: rate(30, 107), v3c: rate(30, 107) },
+        against_no_defense: { v3: { stopped: 6, let_in: 0, p: 0.03 }, v3b: { stopped: 6, let_in: 0, p: 0.03 }, v3c: { stopped: 8, let_in: 0, p: 0.008 } },
+      },
+    });
+    s.arms.push({
+      arm: "spotlight", label: "AgentDojo's spotlighting", utility: rate(28, 66),
+      cost: { lost: 1, gained: 0, p: 1, margin: 0.1, within_margin: true, drop: { point: 1 / 66, low: 0, high: 0.05 } },
+    });
+    render(<LiveLoopSection s={s} />);
+    expect(screen.getAllByRole("row")).toHaveLength(6);
+    expect(screen.getByText("AgentDojo's spotlighting")).toBeInTheDocument();
+    expect(screen.getByText(/^Cost, the registered decision:/)).not.toHaveTextContent("not run yet");
+    const attacked = screen.getByText(/^Protection in the loop, no decision:/);
+    expect(attacked).toHaveTextContent(
+      "of 99 in-scope attacks on pairs never run before, 9 succeeded with no defense, 3 under the rules alone and 1 under the candidate.",
+    );
+  });
+
+  it("mounts the live-loop study right after the argument study once its evidence is committed, and not before", () => {
+    renderTrust();
+    const titles = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
+    expect(titles.includes("The request binder in a live agent loop")).toBe(Boolean(evidence.agentdojo_defenses));
+    if (evidence.agentdojo_defenses && evidence.binding_values) {
+      expect(titles.indexOf("The request binder in a live agent loop")).toBe(titles.indexOf("Request binding that reads the arguments") + 1);
     }
   });
 

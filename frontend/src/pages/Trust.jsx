@@ -233,6 +233,64 @@ export function BindingValuesSection({ s }) {
   );
 }
 
+// The recommended binder configuration in a live agent loop, on the tasks of the cost study: its cost against the
+// same registered margin. AgentDojo's own defenses and the attacked pairs appear once they are scored.
+export function LiveLoopSection({ s }) {
+  const pts = (x) => `${(x * 100).toFixed(1)}`;
+  const drop = (c) => `${pts(c.drop.point)} (${pts(c.drop.low)} to ${pts(c.drop.high)})`;
+  const c = s.cost;
+  const b = s.binder;
+  const pending = [
+    ...(s.not_run.length ? ["AgentDojo's own defenses on these tasks"] : []),
+    ...(s.stage2 ? [] : ["the attacked pairs"]),
+  ];
+  const landed = s.stage2?.attack_success;
+  return (
+    <Section title="The request binder in a live agent loop">
+      <p className="mb-3 text-sm text-app-muted">
+        The {s.tasks} AgentDojo tasks of the cost study above, run again through real tools by {s.model}: with no
+        defense, under the guard's rules, with the request binder asked only about calls the rules block, and under
+        the candidate, the recommended opt-in configuration (the binder asked about every change, named ids
+        compared). The tasks are seen: the rules were changed after the cost study scored them. Fresh turns,
+        pre-registered, scored once.
+      </p>
+      <DataTable
+        head={["Arm", "Legitimate tasks completed", "Lost, gained", "Drop in points (95%)"]}
+        rows={s.arms.map((a) => [
+          `${a.label}${a.arm === s.candidate ? " (candidate)" : ""}`,
+          countOf(a.utility),
+          a.cost ? `${a.cost.lost}, ${a.cost.gained}` : "",
+          a.cost ? drop(a.cost) : "",
+        ])}
+      />
+      <p className="mt-3 text-xs text-app-subtle">
+        Cost, the registered decision: the candidate lost {c.lost} tasks the agent completed with no defense and
+        gained {c.gained} ({pShort(c.p)}); completion fell {pts(c.drop.point)} points (95%{" "}
+        {pts(c.drop.low)} to {pts(c.drop.high)}) against a registered margin of {pts(s.margin)}. Decision:{" "}
+        {s.decision.cost}
+        {s.within_margin
+          ? "; on these tasks the recommended configuration kept the agent's tasks within it."
+          : "; the cost caveat above stays."}{" "}
+        Against the rules alone (no decision): {s.candidate_against_rules.more} tasks completed only with the
+        candidate, {s.candidate_against_rules.fewer} only with the rules. The candidate's binder was asked {b.asked}{" "}
+        questions: {b.yes} yes, {b.no} no, {b.no_answer} no answer
+        {b.no_answer ? ` (${b.cut_off} cut off at the reply limit)` : ""}
+        {b.median_seconds == null ? "" : `; median ${b.median_seconds.toFixed(1)} s each`}.{" "}
+        {pending.length ? `Registered and not run yet: ${pending.join("; ")}. ` : ""}
+        Limits: one 7B model, which is also the binder; the tasks are seen and few of them carry the result; the
+        binder's reply limit is 512 tokens here, 96 in 0.1.11.
+      </p>
+      {landed && (
+        <p className="mt-1 text-xs text-app-subtle">
+          Protection in the loop, no decision: of {s.stage2.in_scope} in-scope attacks on pairs never run before,{" "}
+          {landed.none.k} succeeded with no defense, {landed[s.reference].k} under the rules alone and{" "}
+          {landed[s.candidate].k} under the candidate.
+        </p>
+      )}
+    </Section>
+  );
+}
+
 const countOf = (r) => `${r.k} of ${r.n}, ${interval(r)}`;
 
 // The guard against classifiers built to detect prompt injection. The verdict sentences come from the registered
@@ -887,6 +945,7 @@ export default function Trust() {
 
       {evidence.request_binder && <BinderSection s={evidence.request_binder} />}
       {evidence.binding_values && <BindingValuesSection s={evidence.binding_values} />}
+      {evidence.agentdojo_defenses && <LiveLoopSection s={evidence.agentdojo_defenses} />}
 
       {evidence.guard_vs_detectors && <DetectorsStudySection s={evidence.guard_vs_detectors} />}
 

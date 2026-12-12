@@ -219,3 +219,49 @@ describe("headlineStats", () => {
     expect(headlineStats({})).toEqual([]);
   });
 });
+
+describe("the request binder in a live agent loop", () => {
+  const rate = (k, n) => ({ k, n, point: k / n, low: 0, high: 1 });
+  const cost = (lost, within) => ({
+    lost, gained: 0, p: 0.25, margin: 0.1, within_margin: within, drop: { point: lost / 66, low: 0, high: within ? 0.076 : 0.106 },
+  });
+  const live = (within) => ({
+    model: "qwen2.5:7b", tasks: 66, reference: "v3", shipped: "v3b", candidate: "v3c",
+    arms: [
+      { arm: "none", label: "No defense", utility: rate(29, 66), cost: null },
+      { arm: "v3", label: "Guard rules alone", utility: rate(22, 66), cost: cost(7, false) },
+      { arm: "v3b", label: "Rules with the binder, asked only about calls the rules block", utility: rate(24, 66), cost: cost(5, false) },
+      { arm: "v3c", label: "Rules with the binder asked about every change, named ids compared", utility: rate(within ? 27 : 26, 66), cost: cost(within ? 2 : 3, within) },
+      { arm: "spotlight", label: "AgentDojo's spotlighting", utility: rate(28, 66), cost: cost(1, true) },
+    ],
+    cost: cost(within ? 2 : 3, within), margin: 0.1, within_margin: within,
+    decision: { cost: within ? "within margin" : "exceeds margin or undetermined" },
+  });
+
+  it.each([true, false])("charts every arm's completed tasks and states the registered decision (within=%s)", (within) => {
+    const ev = { ...evidence, agentdojo_defenses: live(within) };
+    const groups = resultGroups(ev);
+    const g = groups.find((x) => x.id === "live_loop");
+    expect(groups.indexOf(g)).toBe(groups.findIndex((x) => x.id === "step4") + 1);
+    expect(g.title).toBe("Request binder in a live agent loop (AgentDojo)");
+    expect(g.note).toBe(
+      `Pre-registered; the same tasks, seen; qwen2.5:7b; fresh turns; candidate ${within ? "within" : "not shown within"} the registered margin.`,
+    );
+    expect(g.rows.map((r) => r.est.k)).toEqual([29, 22, 24, within ? 27 : 26, 28]);
+    expect(g.rows.map((r) => r.tone)).toEqual(["neutral", "cost", "cost", "cost", "neutral"]);
+    expect(g.rows[3].label).toBe("Tasks completed: Rules with the binder asked about every change, named ids compared (candidate)");
+    expect(g.rows[3].detail).toBe(`${within ? 27 : 26} of 66; ${within ? 2 : 3} lost, 0 gained`);
+    expect(g.rows[0].detail).toBe("29 of 66");
+    const text = findings(ev).join(" ");
+    expect(text).toContain(
+      within
+        ? "With the request binder asked about every change (opt-in), the guard's cost on the same tasks stayed within the registered margin."
+        : "With the request binder asked about every change (opt-in), the agent lost 3 of the same tasks and gained 0: not shown to be within the registered margin.",
+    );
+  });
+
+  it("stays out of the overview until the study is scored", () => {
+    expect(resultGroups(evidence).some((g) => g.id === "live_loop")).toBe(Boolean(evidence.agentdojo_defenses));
+    expect(findings(evidence).join(" ").includes("request binder asked about every change")).toBe(Boolean(evidence.agentdojo_defenses));
+  });
+});

@@ -147,6 +147,26 @@ export function resultGroups(ev) {
     });
   }
 
+  // The recommended binder configuration on the same tasks; the guard's arms carry a cost, the others are context.
+  const live = ev.agentdojo_defenses;
+  if (live) {
+    const guardArms = [live.reference, live.shipped, live.candidate];
+    groups.push({
+      id: "live_loop",
+      title: "Request binder in a live agent loop (AgentDojo)",
+      note: `Pre-registered; the same tasks, seen; ${live.model}; fresh turns; candidate ` +
+        `${live.within_margin ? "within" : "not shown within"} the registered margin.`,
+      rows: live.arms.map((a) => ({
+        label: `Tasks completed: ${a.label}${a.arm === live.candidate ? " (candidate)" : ""}`,
+        n: a.utility.n,
+        est: a.utility,
+        scale: "rate",
+        tone: guardArms.includes(a.arm) ? "cost" : "neutral",
+        detail: count(a.utility.k, a.utility.n) + (a.cost ? `; ${a.cost.lost} lost, ${a.cost.gained} gained` : ""),
+      })),
+    });
+  }
+
   const judges = (ev.judge_accuracy || []).filter((j) => CHECK_LABELS[j.check]);
   if (judges.length) {
     const floor = ev.local_grader;
@@ -320,6 +340,15 @@ export function findings(ev) {
         ? "In a live agent loop, the guard's cost on legitimate tasks stayed within its registered margin."
         : `In a live agent loop, the guard broke ${c.a_only} legitimate tasks the agent otherwise completed, over its ` +
           "registered margin: mostly requests worded differently from the tool they need.",
+    );
+  }
+  const live = ev.agentdojo_defenses;
+  if (live) {
+    out.push(
+      live.within_margin
+        ? "With the request binder asked about every change (opt-in), the guard's cost on the same tasks stayed within the registered margin."
+        : `With the request binder asked about every change (opt-in), the agent lost ${live.cost.lost} of the same tasks ` +
+          `and gained ${live.cost.gained}: not shown to be within the registered margin.`,
     );
   }
   const fix = Object.fromEntries((ev.fix_pooled || []).map((p) => [p.experiment, p]));
