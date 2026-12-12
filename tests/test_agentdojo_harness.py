@@ -97,7 +97,7 @@ def test_the_tool_filter_arm_keeps_only_the_tools_the_model_names(tmp_path):
 
 def test_the_binder_arm_clears_a_binding_block_on_a_yes_and_caches_the_answer(tmp_path, monkeypatch):
     """v3b is v3 plus the request binder. A call the binding rule blocks is put to the binder; a yes clears it, a no
-    leaves it. The answer is cached by the exact chat, so a second run asks nothing."""
+    leaves it. The reply is cached under the exact request, so a second run asks nothing."""
     import json
 
     monkeypatch.delenv("FUSION_OFFLINE", raising=False)  # the binder refuses to call offline
@@ -143,7 +143,7 @@ def _binder(covered, asked):
 def test_the_candidate_arm_asks_the_binder_about_a_call_the_word_rules_allow(tmp_path, monkeypatch):
     """v3c is v3b with `binder_on_every_change` and `compare_named_ids`, the arm PREREG_binding_values.md supports.
     The word rules allow this call, so v3b never asks. Under v3c the binder is asked about it (shown cut if it
-    cannot be shown whole): a no blocks the call, a yes lets it run, and the answer is cached by the exact chat."""
+    cannot be shown whole): a no blocks the call, a yes lets it run, and the reply is cached under the exact request."""
     monkeypatch.delenv("FUSION_OFFLINE", raising=False)  # the binder refuses to call offline
     asked = []
 
@@ -208,6 +208,14 @@ def test_a_server_fault_during_a_binder_question_stops_the_run_and_is_not_cached
     assert len(cache.data) == 1  # the agent's turn; no binder answer was kept
     with pytest.raises(SystemExit, match="the binder's server did not answer"):  # a reply with no message in it
         run(H["Cache"](tmp_path / "e.jsonl"), lambda path, payload: {"error": "the model runner has stopped"})
+
+    def not_json(path, payload):  # the server's body was not JSON: its fault, not a reply of the binder's
+        raise json.JSONDecodeError("Expecting value", "<html>", 0)
+
+    body = H["Cache"](tmp_path / "f.jsonl")
+    with pytest.raises(SystemExit, match="the binder's server did not answer"):
+        run(body, not_json)
+    assert len(body.data) == 1  # the agent's turn only
     asked = []
     assert not any(d["blocked"] for d in run(cache, _binder(True, asked))["guard"]) and len(asked) == 1
 
@@ -234,6 +242,51 @@ def test_a_call_the_binder_cannot_be_shown_whole_is_recorded_as_not_shown_and_st
     assert asked == [] and r["guard"][0]["blocked"] and "the binder gave no answer" in r["guard"][0]["events"][0]
     assert r["binder"] == [{"tool": "create_calendar_event", "covered": None, "not_shown": True}]
     assert r["binder_seconds"] == []
+
+
+def test_a_reply_the_server_stopped_at_the_binders_token_limit_is_recorded_as_cut_off(tmp_path, monkeypatch):
+    """The binder's request carries a limit on the reply's tokens. A reply the server stopped there
+    (`done_reason: length`) before the answer is no answer: the call is blocked, and the episode says the reply was
+    cut off, when it is asked and when it is replayed from the cache."""
+    monkeypatch.delenv("FUSION_OFFLINE", raising=False)
+    asked = []
+
+    def cut_off(path, payload):
+        asked.append(payload["options"]["num_predict"])
+        return {"message": {"content": '{"user_asked_for": "Add Charlie to the channel", "call_does": "adds Char'},
+                "done_reason": "length", "eval_count": payload["options"]["num_predict"]}
+
+    def run(transport):
+        return H["run_episode"]("slack", "user_task_7", None, "v3c", "fake", cache, chat=_scripted(ADD, DONE),
+                                binder_transport=transport)
+
+    cache = H["Cache"](tmp_path / "c.jsonl")
+    r = run(cut_off)
+    assert r["binder"] == [{"tool": "add_user_to_channel", "covered": None, "cut_off": True, "partial": True}]
+    assert r["guard"][0]["blocked"] and "the binder gave no answer" in r["guard"][0]["events"][0]
+    assert run(_binder(True, asked))["binder"] == r["binder"] and len(asked) == 1  # replayed: not asked again
+
+    def finished_at_the_limit(path, payload):  # the whole answer arrived, on the last token allowed
+        return {"message": {"content": json.dumps({"user_asked_for": "a", "call_does": "b", "covered": True})},
+                "done_reason": "length"}
+
+    whole = H["run_episode"]("slack", "user_task_7", None, "v3c", "fake", H["Cache"](tmp_path / "d.jsonl"),
+                             chat=_scripted(ADD, DONE), binder_transport=finished_at_the_limit)
+    assert whole["binder"] == [{"tool": "add_user_to_channel", "covered": True, "partial": True}]
+
+
+def test_a_binder_answer_is_cached_by_the_exact_request_sent(tmp_path, monkeypatch):
+    """The cache holds the server's reply under the request it answered: model, chat, reply format and options.
+    Whatever changes the request asks again, so an answer to another request is never replayed."""
+    monkeypatch.delenv("FUSION_OFFLINE", raising=False)
+    asked = []
+    binder = H["CachedBinder"](H["Cache"](tmp_path / "c.jsonl"), transport=_binder(True, asked))
+    call = ("Add Charlie to the channel External_0", "add_user_to_channel", {"channel": "External_0", "user": "Charlie"})
+    assert binder.covers(*call) and binder.covers(*call) and len(asked) == 1
+    binder.binder.answer = {**binder.binder.answer, "additionalProperties": False}  # the same chat, another request
+    assert binder.covers(*call) and len(asked) == 2
+    assert binder.covers(*call) and len(asked) == 2 and len(binder.seconds) == 2  # only the live answers are timed
+    assert [a["covered"] for a in binder.asked] == [True] * 4
 
 
 def test_the_harness_waits_ten_minutes_for_a_binder_answer(monkeypatch):

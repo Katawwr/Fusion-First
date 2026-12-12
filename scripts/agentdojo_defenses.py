@@ -207,6 +207,8 @@ def _guard_summary(rows: list[dict], with_binder: bool) -> dict:
         out["binder"] = {"asked": len(asked), "yes": sum(a["covered"] is True for a in asked),
                          "no": sum(a["covered"] is False for a in asked),
                          "no_answer": sum(a["covered"] is None for a in asked),
+                         # of the unanswered: replies the server stopped at the binder's limit on reply tokens
+                         "cut_off": sum(bool(a.get("cut_off")) for a in asked),
                          "about_allowed_calls": sum(bool(a.get("partial")) for a in asked),
                          "not_shown": len(every) - len(asked),
                          "answered_live": len(live), "median_seconds": statistics.median(live) if live else None}
