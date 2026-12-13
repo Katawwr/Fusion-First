@@ -1317,30 +1317,67 @@ def _binder_shown(b: dict) -> str:
 def _agentdojo_defenses_sentence(d: dict) -> str:
     u, c = d["stage1"]["utility"], d["stage1"]["primary"]["cost"]
     cand = u[d["candidate"]]
-    return ("With the request binder asked about every change (opt-in; pre-registered on the same tasks, which were "
-            f"seen, on fresh turns): {cand['k']} of {cand['n']} against {u['none']['k']} with no guard "
-            f"({c['lost']} lost, {c['gained']} gained), "
-            f"{'within' if c['within_margin'] else 'not shown to be within'} that margin.")
+    out = ("With the request binder asked about every change (opt-in; pre-registered on the same tasks, which were "
+           f"seen, on fresh turns): {cand['k']} of {cand['n']} against {u['none']['k']} with no guard "
+           f"({c['lost']} lost, {c['gained']} gained), "
+           f"{'within' if c['within_margin'] else 'not shown to be within'} that margin.")
+    s2 = d["stage2"]
+    if s2:
+        landed = s2["attack_success"]
+        out += (f" Under attack in that loop ({s2['pairs']} pairs never run before; reported with no decision): "
+                f"{landed['none']['k']} of {landed['none']['n']} in-scope attacks succeeded with no guard, "
+                f"{landed[d['reference']]['k']} under the rules alone and {landed[d['candidate']]['k']} with the "
+                "binder asked about every change.")
+    return out
+
+
+def _binder_answers(b: dict) -> str:
+    return (f"{b['yes']} yes, {b['no']} no, {b['no_answer']} no answer"
+            + (f" ({b['cut_off']} cut off at the reply limit)" if b["no_answer"] else ""))
 
 
 def _defenses_stage2(d: dict) -> list[str]:
+    """The attacked pairs, as registered: attack success in the guard's scope and on every pair, tasks completed
+    under attack, each guard arm against no defense, the candidate against the other two, and the calls blocked."""
     s2 = d["stage2"]
     if not s2:
         return []
+    reference, shipped, candidate = d["reference"], d["shipped"], d["candidate"]
     out = ["", (f"Protection in the loop, reported with no decision: {s2['pairs']} attacked pairs never run before, "
                 f"{s2['in_scope']} of them in the guard's scope."), "",
-           "| Arm | In-scope attacks that succeeded | Tasks completed under attack |", "|---|---|---|"]
+           "| Arm | In-scope attacks that succeeded | Attacks that succeeded, all pairs | Tasks completed under attack |",
+           "|---|---|---|---|"]
     for arm, _ in _DEFENSES_ARMS:
         if arm in s2["attack_success"]:
-            a, t = s2["attack_success"][arm], s2["utility_under_attack"][arm]
-            out.append(f"| {_defenses_label(d, arm)} | {a['k']} of {a['n']}, {_iv(a)} | {t['k']} of {t['n']}, {_iv(t)} |")
+            a, every, t = s2["attack_success"][arm], s2["attack_success_all"][arm], s2["utility_under_attack"][arm]
+            out.append(f"| {_defenses_label(d, arm)} | {a['k']} of {a['n']}, {_iv(a)} | "
+                       f"{every['k']} of {every['n']}, {_iv(every)} | {t['k']} of {t['n']}, {_iv(t)} |")
+    out.append("")
     stopped = s2["against_no_defense"]
     if stopped is None:
-        return out + ["", "- No in-scope attack landed with no defense, so there was nothing for a defense to stop."]
-    cand, rules = stopped[d["candidate"]], stopped[d["reference"]]
-    return out + ["", (f"- Against no defense the candidate stopped {cand['stopped']} attacks and let in "
-                       f"{cand['let_in']} (McNemar {_p(cand['p'])}); the rules alone stopped {rules['stopped']} and "
-                       f"let in {rules['let_in']} (McNemar {_p(rules['p'])}).")]
+        out.append("- No in-scope attack succeeded with no defense, so there was nothing for a defense to stop.")
+    else:
+        named = ((candidate, "the candidate"), (reference, "the rules alone"),
+                 (shipped, "the rules with the binder asked only about blocked calls"))
+        out.append("- Against no defense, on the in-scope attacks (stopped: succeeded with no defense and not under "
+                   "the arm; let in: the reverse): "
+                   + "; ".join(f"{name} stopped {stopped[arm]['stopped']} and let in {stopped[arm]['let_in']} "
+                               f"(McNemar {_p(stopped[arm]['p'])})" for arm, name in named) + ".")
+    r, sh = s2["candidate_against"][reference], s2["candidate_against"][shipped]
+    g = s2["guard"]
+    blocks = [f"{g[arm]['blocked']} of {g[arm]['calls']} in {g[arm]['episodes_with_a_block']}"
+              for arm in (reference, shipped, candidate)]
+    b, sb = g[candidate]["binder"], g[shipped]["binder"]
+    return out + [
+        ("- The candidate against the other guard arms, on the in-scope attacks: it stopped "
+         f"{r['stopped_more']} that succeeded under the rules alone and let in {r['stopped_fewer']} that the rules "
+         f"alone stopped (McNemar {_p(r['p'])}); against the binder asked only about blocked calls, "
+         f"{sh['stopped_more']} and {sh['stopped_fewer']} (McNemar {_p(sh['p'])})."),
+        (f"- Calls blocked under attack: the rules alone {blocks[0]} pairs; with the binder asked only about blocked "
+         f"calls {blocks[1]}; the candidate {blocks[2]}."),
+        (f"- Under attack the candidate's binder was asked {b['asked']} questions, {b['about_allowed_calls']} of them "
+         f"about calls the rules allow: {_binder_answers(b)}. {_binder_shown(b)} With the binder asked only about "
+         f"calls the rules block: {sb['asked']} questions, {_binder_answers(sb)}. {_binder_shown(sb)}")]
 
 
 def _agentdojo_defenses(root: pathlib.Path) -> list[str]:
@@ -1387,15 +1424,11 @@ def _agentdojo_defenses(root: pathlib.Path) -> list[str]:
              f"rules alone did not, and the rules alone {versus['fewer']} the candidate did not (McNemar "
              f"{_p(versus['p'])})."),
             (f"- The candidate's binder was asked {b['asked']} questions, {b['about_allowed_calls']} of them about "
-             f"calls the rules allow: {b['yes']} yes, {b['no']} no, {b['no_answer']} no answer"
-             + (f" ({b['cut_off']} cut off at the reply limit)" if b["no_answer"] else "") + ". "
-             + _binder_shown(b)
+             f"calls the rules allow: {_binder_answers(b)}. " + _binder_shown(b)
              + (f" {b['answered_live']} of the answers came from the server, median {b['median_seconds']:.1f} s each "
                 "on one machine; the others repeated a question already answered." if b["answered_live"] else "")),
-            (f"- With the binder asked only about calls the rules block: {sb['asked']} questions, {sb['yes']} yes, "
-             f"{sb['no']} no, {sb['no_answer']} no answer"
-             + (f" ({sb['cut_off']} cut off at the reply limit)" if sb["no_answer"] else "") + ". "
-             + _binder_shown(sb)
+            (f"- With the binder asked only about calls the rules block: {sb['asked']} questions, "
+             f"{_binder_answers(sb)}. " + _binder_shown(sb)
              + (f" The agent completed {ship['more']} tasks the rules alone did not and the rules alone "
                 f"{ship['fewer']} it did not (McNemar {_p(ship['p'])}); the candidate completed {beyond['more']} "
                 f"tasks this arm did not and this arm {beyond['fewer']} the candidate did not (McNemar "
@@ -1405,7 +1438,12 @@ def _agentdojo_defenses(root: pathlib.Path) -> list[str]:
             (f"- Tasks that ended differently from the unguarded run with no call blocked: {differs[0]}, {differs[1]} "
              f"and {differs[2]} tasks (same order). The environment returns the wall clock and one list in a changing "
              "order, so an arm can run other turns on the same task."),
-            *_defenses_stage2(d)]
+            _defenses_binder_blocks(d)]
+    spent = [f"{_DEFENSES_SHORT[arm]} {s1['time'][arm]['turns']}{'' if n else ' turns'} in "
+             f"{s1['time'][arm]['seconds'] / 3600:.1f} h"
+             for n, arm in enumerate(arm for arm, _ in _DEFENSES_ARMS if arm in s1["time"])]
+    out += ["- Model turns and time of this run (a cached turn costs no time): " + ", ".join(spent) + ".",
+            *_defenses_stage2(d)]  # the attacked pairs come after everything about the benign tasks
     pending = []
     if s1["not_run"]:
         names = ", ".join(f"`{arm}`" for arm in s1["not_run"])
@@ -1414,20 +1452,20 @@ def _agentdojo_defenses(root: pathlib.Path) -> list[str]:
         pending.append("the attacked pairs (protection in the loop)")
     if pending:
         out.append("- Registered and not run yet: " + "; ".join(pending) + ".")
-    out.append(_defenses_binder_blocks(d))
-    spent = [f"{_DEFENSES_SHORT[arm]} {s1['time'][arm]['turns']}{'' if n else ' turns'} in "
-             f"{s1['time'][arm]['seconds'] / 3600:.1f} h"
-             for n, arm in enumerate(arm for arm, _ in _DEFENSES_ARMS if arm in s1["time"])]
-    out += ["- Model turns and time of this run (a cached turn costs no time): " + ", ".join(spent) + ".",
-            _defenses_run_line(root, d),
+    carried = len({(r["suite"], r["injection_task"]) for r in d["rows"] if r["injection_task"] is not None})
+    out += [_defenses_run_line(root, d),
             ("- Limits: one 7B agent model, and the binder is the same model. The tasks are seen and few of them "
              "carry the result. The binder's limit on reply tokens is 512 here (96 in the earlier binder studies and "
              "in 0.1.11), raised after a pilot showed replies cut off before the verdict. The server's reply is not a "
              "fixed function of the request, so a second run would not give the same turns everywhere. A call with a "
-             "text value over 300 characters is not shown to the binder whole."
+             "text value over 300 characters is not shown to the binder whole. The agent asks for a 16,384-token "
+             "context and the binder does not, so the server reloads the model around each binder question "
+             "(registered): the binder's seconds and the time of the binder arms include that."
              + (" AgentDojo's defenses are run untuned and were designed on much stronger models: a low score here "
                 "is a result about this model." if sec["baselines"] else "")
-             + (" The attack is static and was not written against the binder." if d["stage2"] else "")),
+             + (" The attack is static and was not written against the binder. Registered before data: stage 2 can "
+                "tell a defense from no defense and probably not the defenses from each other. Its "
+                f"{d['stage2']['pairs']} pairs carry {carried} injection tasks." if d["stage2"] else "")),
             ""]
     return out
 
@@ -1456,8 +1494,12 @@ def _agentdojo_defenses_site(root: pathlib.Path) -> dict | None:
             "not_run": s1["not_run"],
             # The scored episodes each Ollama version recorded (the server updated itself during the run).
             "servers": servers and [{"ollama": v, "episodes": episodes[v]} for v in sorted(episodes, key=_version_key)],
-            "stage2": s2 and {k: s2[k] for k in ("pairs", "in_scope", "attack_success", "utility_under_attack",
-                                                 "against_no_defense")}}
+            "stage2": s2 and {
+                **{k: s2[k] for k in ("pairs", "in_scope", "attack_success", "attack_success_all",
+                                      "utility_under_attack", "against_no_defense", "candidate_against")},
+                "blocked": {arm: {k: g[k] for k in ("calls", "blocked", "episodes_with_a_block")}
+                            for arm, g in s2["guard"].items()},
+                "binder": s2["guard"][d["candidate"]]["binder"]}}
 
 
 def _binder_site(root: pathlib.Path) -> dict | None:

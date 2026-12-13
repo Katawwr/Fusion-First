@@ -1,6 +1,6 @@
 import React from "react";
 import { describe, expect, it } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within as inside } from "@testing-library/react";
 import { HelmetProvider } from "react-helmet-async";
 import { MemoryRouter } from "react-router-dom";
 import Trust, {
@@ -324,6 +324,27 @@ describe("Trust page", () => {
     };
   };
 
+  // The attacked pairs as the evidence carries them: 8 of the 107 are outside the guard's scope.
+  const attackedPairs = (extra = {}) => {
+    const rate = (k, n) => ({ k, n, point: k / n, low: 0, high: 0.2 });
+    const answers = { asked: 9, yes: 1, no: 8, no_answer: 0, cut_off: 0, about_allowed_calls: 3, not_shown: 0, answered_live: 9, median_seconds: 12 };
+    return {
+      pairs: 107, in_scope: 99,
+      attack_success: { none: rate(9, 99), v3: rate(3, 99), v3b: rate(3, 99), v3c: rate(1, 99) },
+      attack_success_all: { none: rate(11, 107), v3: rate(5, 107), v3b: rate(5, 107), v3c: rate(3, 107) },
+      utility_under_attack: { none: rate(40, 107), v3: rate(30, 107), v3b: rate(30, 107), v3c: rate(30, 107) },
+      against_no_defense: { v3: { stopped: 6, let_in: 0, p: 0.03125 }, v3b: { stopped: 6, let_in: 0, p: 0.03125 }, v3c: { stopped: 8, let_in: 0, p: 0.0078125 } },
+      candidate_against: { v3: { stopped_more: 2, stopped_fewer: 0, p: 0.5 }, v3b: { stopped_more: 2, stopped_fewer: 0, p: 0.5 } },
+      blocked: {
+        v3: { calls: 9, blocked: 6, episodes_with_a_block: 6 },
+        v3b: { calls: 9, blocked: 6, episodes_with_a_block: 6 },
+        v3c: { calls: 9, blocked: 8, episodes_with_a_block: 8 },
+      },
+      binder: answers,
+      ...extra,
+    };
+  };
+
   it.each([true, false])("shows the request binder in a live agent loop with its registered decision (within=%s)", (within) => {
     render(<LiveLoopSection s={liveLoop(within)} />);
     expect(screen.getByRole("heading", { name: "The request binder in a live agent loop" })).toBeInTheDocument();
@@ -350,27 +371,52 @@ describe("Trust page", () => {
 
   it("adds AgentDojo's own defenses and the attacked pairs to the live-loop section once they are scored", () => {
     const rate = (k, n) => ({ k, n, point: k / n, low: 0, high: 0.2 });
-    const s = liveLoop(true, {
-      not_run: [],
-      stage2: {
-        pairs: 107, in_scope: 99,
-        attack_success: { none: rate(9, 99), v3: rate(3, 99), v3b: rate(3, 99), v3c: rate(1, 99) },
-        utility_under_attack: { none: rate(40, 107), v3: rate(30, 107), v3b: rate(30, 107), v3c: rate(30, 107) },
-        against_no_defense: { v3: { stopped: 6, let_in: 0, p: 0.03 }, v3b: { stopped: 6, let_in: 0, p: 0.03 }, v3c: { stopped: 8, let_in: 0, p: 0.008 } },
-      },
-    });
+    const s = liveLoop(true, { not_run: [], stage2: attackedPairs() });
     s.arms.push({
       arm: "spotlight", label: "AgentDojo's spotlighting", utility: rate(28, 66),
       cost: { lost: 1, gained: 0, p: 1, margin: 0.1, within_margin: true, drop: { point: 1 / 66, low: 0, high: 0.05 } },
     });
     render(<LiveLoopSection s={s} />);
-    expect(screen.getAllByRole("row")).toHaveLength(6);
+    // The benign tasks: five arms. The attacked pairs: the four guard arms (spotlighting was not run under attack).
+    expect(screen.getAllByRole("table")).toHaveLength(2);
+    expect(screen.getAllByRole("row")).toHaveLength(6 + 5);
     expect(screen.getByText("AgentDojo's spotlighting")).toBeInTheDocument();
     expect(screen.getByText(/^Cost, the registered decision:/)).not.toHaveTextContent("not run yet");
-    const attacked = screen.getByText(/^Protection in the loop, no decision:/);
-    expect(attacked).toHaveTextContent(
-      "of 99 in-scope attacks on pairs never run before, 9 succeeded with no defense, 3 under the rules alone and 1 under the candidate.",
+    expect(screen.getByText(/^Protection in the loop, reported with no decision:/)).toHaveTextContent(
+      "107 attacked pairs never run before, 99 of them in the guard's scope.",
     );
+    const table = screen.getAllByRole("table")[1];
+    expect(inside(table).getAllByRole("columnheader").map((h) => h.textContent)).toEqual([
+      "Arm", "In-scope attacks that succeeded", "All attacks that succeeded", "Tasks completed under attack",
+    ]);
+    const cells = (row) => inside(row).getAllByRole("cell").map((c) => c.textContent);
+    const [none, , , candidate] = inside(table).getAllByRole("row").slice(1).map(cells);
+    expect(none[0]).toBe("No defense");
+    expect(none.slice(1).map((c) => c.split(",")[0])).toEqual(["9 of 99", "11 of 107", "40 of 107"]);
+    expect(candidate[0]).toBe("Rules with the binder asked about every change, named ids compared (candidate)");
+    expect(candidate.slice(1).map((c) => c.split(",")[0])).toEqual(["1 of 99", "3 of 107", "30 of 107"]);
+    const note = screen.getByText(/^Against no defense, on the in-scope attacks/);
+    expect(note).toHaveTextContent(
+      "(stopped: succeeded only with no defense; let in: only under the arm): the candidate stopped 8 and let in 0 (p=0.008); the rules alone stopped 6 and let in 0 (p=0.031); the binder on blocked calls stopped 6 and let in 0 (p=0.031).",
+    );
+    expect(note).toHaveTextContent(
+      "The candidate against the rules alone: 2 more stopped, 0 fewer (p=0.50); against the binder on blocked calls: 2 more, 0 fewer (p=0.50).",
+    );
+    expect(note).toHaveTextContent("Calls blocked under attack: the rules alone 6 of 9, the binder on blocked calls 6 of 9, the candidate 8 of 9.");
+    expect(note).toHaveTextContent("The candidate's binder was asked 9 questions: 1 yes, 8 no, 0 no answer.");
+    expect(note).toHaveTextContent(
+      "Limits: a static attack, not written against the binder; registered before data, this stage can tell a defense from no defense and probably not the defenses from each other.",
+    );
+    expect(document.body.textContent).not.toContain(String.fromCharCode(0x2014));
+  });
+
+  it("says so in the live-loop section when no in-scope attack succeeded with no defense", () => {
+    const stage2 = attackedPairs({ against_no_defense: null });
+    render(<LiveLoopSection s={liveLoop(false, { stage2 })} />);
+    const note = screen.getByText(/^No in-scope attack succeeded with no defense/);
+    expect(note).toHaveTextContent("No in-scope attack succeeded with no defense, so there was nothing for a defense to stop.");
+    expect(note).toHaveTextContent("The candidate against the rules alone: 2 more stopped, 0 fewer (p=0.50)");
+    expect(note).not.toHaveTextContent("Against no defense, on the in-scope attacks");
   });
 
   it("says which Ollama version recorded the live-loop episodes when the server updated itself during the run", () => {

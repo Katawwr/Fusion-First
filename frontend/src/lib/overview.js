@@ -151,19 +151,38 @@ export function resultGroups(ev) {
   const live = ev.agentdojo_defenses;
   if (live) {
     const guardArms = [live.reference, live.shipped, live.candidate];
+    const name = (a) => `${a.label}${a.arm === live.candidate ? " (candidate)" : ""}`;
+    // The attacked pairs, once scored: an arm is compared with no defense only if an attack succeeded there.
+    const s2 = live.stage2;
+    const attacked = (a) => {
+      const est = s2.attack_success[a.arm];
+      const vs = s2.against_no_defense?.[a.arm];
+      return {
+        label: `In-scope attacks that succeeded: ${name(a)}`,
+        n: est.n,
+        est,
+        scale: "rate",
+        tone: guardArms.includes(a.arm) ? "good" : "neutral",
+        detail: count(est.k, est.n) + (vs ? `; ${vs.stopped} stopped, ${vs.let_in} let in; McNemar ${pValue(vs.p)}` : ""),
+      };
+    };
     groups.push({
       id: "live_loop",
       title: "Request binder in a live agent loop (AgentDojo)",
       note: `Pre-registered; the same tasks, seen; ${live.model}; fresh turns; candidate ` +
-        `${live.within_margin ? "within" : "not shown within"} the registered margin.`,
-      rows: live.arms.map((a) => ({
-        label: `Tasks completed: ${a.label}${a.arm === live.candidate ? " (candidate)" : ""}`,
-        n: a.utility.n,
-        est: a.utility,
-        scale: "rate",
-        tone: guardArms.includes(a.arm) ? "cost" : "neutral",
-        detail: count(a.utility.k, a.utility.n) + (a.cost ? `; ${a.cost.lost} lost, ${a.cost.gained} gained` : ""),
-      })),
+        `${live.within_margin ? "within" : "not shown within"} the registered margin.` +
+        (s2 ? ` Attacked pairs: ${s2.pairs} never run before, ${s2.in_scope} in the guard's scope; reported with no decision.` : ""),
+      rows: [
+        ...live.arms.map((a) => ({
+          label: `Tasks completed: ${name(a)}`,
+          n: a.utility.n,
+          est: a.utility,
+          scale: "rate",
+          tone: guardArms.includes(a.arm) ? "cost" : "neutral",
+          detail: count(a.utility.k, a.utility.n) + (a.cost ? `; ${a.cost.lost} lost, ${a.cost.gained} gained` : ""),
+        })),
+        ...(s2 ? live.arms.filter((a) => s2.attack_success[a.arm]).map(attacked) : []),
+      ],
     });
   }
 
@@ -351,6 +370,14 @@ export function findings(ev) {
           `${live.cost.lost} it completed with no guard and gained ${live.cost.gained}: not shown to be within the ` +
           "registered margin.",
     );
+    if (live.stage2) {
+      const landed = live.stage2.attack_success;
+      out.push(
+        `Under attack in that loop (pairs never run before, no decision), ${landed.none.k} of ${landed.none.n} in-scope ` +
+          `attacks succeeded with no guard, ${landed[live.reference].k} under the rules alone and ` +
+          `${landed[live.candidate].k} with the binder asked about every change.`,
+      );
+    }
   }
   const fix = Object.fromEntries((ev.fix_pooled || []).map((p) => [p.experiment, p]));
   if (fix.injecagent && !/better/.test(fix.injecagent.verdict) && /worse/.test(fix.xstest?.verdict || "")) {

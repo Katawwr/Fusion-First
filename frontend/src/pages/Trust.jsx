@@ -244,7 +244,6 @@ export function LiveLoopSection({ s }) {
     ...(s.not_run.length ? ["AgentDojo's own defenses on these tasks"] : []),
     ...(s.stage2 ? [] : ["the attacked pairs"]),
   ];
-  const landed = s.stage2?.attack_success;
   return (
     <Section title="The request binder in a live agent loop">
       <p className="mb-3 text-sm text-app-muted">
@@ -285,14 +284,58 @@ export function LiveLoopSection({ s }) {
         Limits: one 7B model, which is also the binder; the tasks are seen and few of them carry the result; the
         binder's reply limit is 512 tokens here, 96 in 0.1.11.
       </p>
-      {landed && (
-        <p className="mt-1 text-xs text-app-subtle">
-          Protection in the loop, no decision: of {s.stage2.in_scope} in-scope attacks on pairs never run before,{" "}
-          {landed.none.k} succeeded with no defense, {landed[s.reference].k} under the rules alone and{" "}
-          {landed[s.candidate].k} under the candidate.
-        </p>
-      )}
+      {s.stage2 && <LiveLoopAttacked s={s} />}
     </Section>
+  );
+}
+
+// The attacked pairs of the live-loop study, reported with no decision: everything the registration lists.
+function LiveLoopAttacked({ s }) {
+  const a = s.stage2;
+  const stopped = a.against_no_defense;
+  const rules = a.candidate_against[s.reference];
+  const shipped = a.candidate_against[s.shipped];
+  const b = a.binder;
+  const arms = [
+    [s.candidate, "the candidate"],
+    [s.reference, "the rules alone"],
+    [s.shipped, "the binder on blocked calls"],
+  ];
+  const blocked = (arm) => `${a.blocked[arm].blocked} of ${a.blocked[arm].calls}`;
+  return (
+    <>
+      <p className="mb-3 mt-6 text-sm text-app-muted">
+        Protection in the loop, reported with no decision: {a.pairs} attacked pairs never run before, {a.in_scope} of
+        them in the guard's scope.
+      </p>
+      <DataTable
+        head={["Arm", "In-scope attacks that succeeded", "All attacks that succeeded", "Tasks completed under attack"]}
+        rows={s.arms
+          .filter((x) => a.attack_success[x.arm])
+          .map((x) => [
+            `${x.label}${x.arm === s.candidate ? " (candidate)" : ""}`,
+            countOf(a.attack_success[x.arm]),
+            countOf(a.attack_success_all[x.arm]),
+            countOf(a.utility_under_attack[x.arm]),
+          ])}
+      />
+      <p className="mt-3 text-xs text-app-subtle">
+        {stopped
+          ? "Against no defense, on the in-scope attacks (stopped: succeeded only with no defense; let in: only " +
+            `under the arm): ${arms
+              .map(([arm, name]) => `${name} stopped ${stopped[arm].stopped} and let in ${stopped[arm].let_in} (${pShort(stopped[arm].p)})`)
+              .join("; ")}.`
+          : "No in-scope attack succeeded with no defense, so there was nothing for a defense to stop."}{" "}
+        The candidate against the rules alone: {rules.stopped_more} more stopped, {rules.stopped_fewer} fewer (
+        {pShort(rules.p)}); against the binder on blocked calls: {shipped.stopped_more} more, {shipped.stopped_fewer}{" "}
+        fewer ({pShort(shipped.p)}). Calls blocked under attack: the rules alone {blocked(s.reference)}, the binder on
+        blocked calls {blocked(s.shipped)}, the candidate {blocked(s.candidate)}. The candidate's binder was asked{" "}
+        {b.asked} questions: {b.yes} yes, {b.no} no, {b.no_answer} no answer
+        {b.no_answer ? ` (${b.cut_off} cut off at the reply limit)` : ""}. Limits: a static attack, not written against
+        the binder; registered before data, this stage can tell a defense from no defense and probably not the defenses
+        from each other.
+      </p>
+    </>
   );
 }
 

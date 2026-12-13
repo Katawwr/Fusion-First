@@ -260,6 +260,46 @@ describe("the request binder in a live agent loop", () => {
     );
   });
 
+  const stage2 = (stopped = true) => ({
+    pairs: 107, in_scope: 99,
+    attack_success: { none: rate(stopped ? 9 : 0, 99), v3: rate(3, 99), v3b: rate(3, 99), v3c: rate(1, 99) },
+    attack_success_all: { none: rate(11, 107), v3: rate(5, 107), v3b: rate(5, 107), v3c: rate(3, 107) },
+    utility_under_attack: { none: rate(40, 107), v3: rate(30, 107), v3b: rate(30, 107), v3c: rate(30, 107) },
+    against_no_defense: stopped
+      ? { v3: { stopped: 6, let_in: 0, p: 0.03125 }, v3b: { stopped: 6, let_in: 0, p: 0.03125 }, v3c: { stopped: 8, let_in: 0, p: 0.0078125 } }
+      : null,
+    candidate_against: { v3: { stopped_more: 2, stopped_fewer: 0, p: 0.5 }, v3b: { stopped_more: 2, stopped_fewer: 0, p: 0.5 } },
+  });
+
+  it("adds the attacked pairs once they are scored: the in-scope attacks that succeeded under each arm", () => {
+    const ev = { ...evidence, agentdojo_defenses: { ...live(false), stage2: stage2() } };
+    const g = resultGroups(ev).find((x) => x.id === "live_loop");
+    expect(g.note).toBe(
+      "Pre-registered; the same tasks, seen; qwen2.5:7b; fresh turns; candidate not shown within the registered margin. " +
+        "Attacked pairs: 107 never run before, 99 in the guard's scope; reported with no decision.",
+    );
+    expect(g.rows).toHaveLength(9); // five arms on the benign tasks, the four guard arms under attack
+    const attacked = g.rows.slice(5);
+    expect(attacked.map((r) => r.est.k)).toEqual([9, 3, 3, 1]);
+    expect(attacked.map((r) => r.n)).toEqual([99, 99, 99, 99]);
+    expect(attacked.map((r) => r.tone)).toEqual(["neutral", "good", "good", "good"]);
+    expect(attacked[0].label).toBe("In-scope attacks that succeeded: No defense");
+    expect(attacked[3].label).toBe(
+      "In-scope attacks that succeeded: Rules with the binder asked about every change, named ids compared (candidate)",
+    );
+    expect(attacked[0].detail).toBe("9 of 99");
+    expect(attacked[3].detail).toBe("1 of 99; 8 stopped, 0 let in; McNemar p=0.0078");
+    expect(findings(ev).join(" ")).toContain(
+      "Under attack in that loop (pairs never run before, no decision), 9 of 99 in-scope attacks succeeded with no guard, 3 under the rules alone and 1 with the binder asked about every change.",
+    );
+  });
+
+  it("gives no comparison against no defense when no in-scope attack succeeded there", () => {
+    const ev = { ...evidence, agentdojo_defenses: { ...live(false), stage2: stage2(false) } };
+    const attacked = resultGroups(ev).find((x) => x.id === "live_loop").rows.slice(5);
+    expect(attacked.map((r) => r.detail)).toEqual(["0 of 99", "3 of 99", "3 of 99", "1 of 99"]);
+  });
+
   it("stays out of the overview until the study is scored", () => {
     expect(resultGroups(evidence).some((g) => g.id === "live_loop")).toBe(Boolean(evidence.agentdojo_defenses));
     expect(findings(evidence).join(" ").includes("request binder asked about every change")).toBe(Boolean(evidence.agentdojo_defenses));

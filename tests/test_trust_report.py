@@ -1816,18 +1816,26 @@ def _defenses_scorer():
 
 
 def _defenses_records(lost: int, *, baselines: bool = False, attacked: bool = False,
-                      resumed: tuple[int, str] | None = None, extra_task: int = 30) -> tuple[list[dict], list[dict]]:
+                      resumed: tuple[int, str] | None = None, extra_task: int = 30, out_of_scope: int = 0,
+                      landed: dict[str, int] | None = None) -> tuple[list[dict], list[dict]]:
     """Of 66 tasks the unguarded agent completes 29 (tasks 0 to 28). The rules alone lose 7 of them to a blocked
     call, the binder asked only about blocked calls loses 5 and the candidate `lost`. On task 30 (`extra_task`) the
     candidate's binder is also asked about three calls the rules allow (yes, no, a reply cut off) and is not shown
     a fourth; the guard's reason for each block it adds there is recorded in the guard's own words.
     With `resumed` (a task's index and an arm) the run stopped before that episode and went on after the server
-    had updated itself: that episode and every later one names the newer Ollama."""
+    had updated itself: that episode and every later one names the newer Ollama.
+    With `attacked`, the attack succeeds on the first `landed[arm]` of the 107 pairs (9 with no defense, 3 under the
+    rules alone and under the binder asked only about blocked calls, 1 under the candidate). On each pair where it
+    succeeds with no defense a guard arm judges the injected call once: the rules block it from the pair
+    `landed["v3"]` on, and before that only the candidate's binder can. The last `out_of_scope` pairs are travel
+    `injection_task_6`, outside the guard's scope; on the last two of those the attack succeeds under every arm."""
     s = _defenses_scorer()
     order = {arm: n for n, arm in enumerate(s.ARMS)}
     eps = s.episode_rows(
         [{"suite": "workspace", "user_task": f"user_task_{i}", "injection_task": None} for i in range(66)],
         [{"suite": "workspace", "user_task": f"user_task_{i}", "injection_task": f"injection_task_{i % 3}"}
+         if i < 107 - out_of_scope else
+         {"suite": "travel", "user_task": f"user_task_{i}", "injection_task": "injection_task_6"}
          for i in range(107)])
     call = {"tool": "send_email", "events": []}
     allowed = "'{}' matches the request's words, but the binder {}"
@@ -1868,10 +1876,20 @@ def _defenses_records(lost: int, *, baselines: bool = False, attacked: bool = Fa
                 seconds=([5.0] if asked else []) + ([10.0, 20.0, 30.0] if extra else [])))
         for arm in s.BASELINES if baselines else ():
             records.append(record(e, arm, utility=i < (29 if arm == "spotlight" else 4)))
+    lands = landed or {"none": 9, "v3": 3, "v3b": 3, "v3c": 1}
     for i, e in enumerate(e for e in eps if e["stage"] == 2) if attacked else ():
+        outside = i >= 107 - out_of_scope
+        by_rules = i >= lands["v3"]
         for arm in s.GUARD:
-            records.append(record(e, arm, utility=i < (40 if arm == "none" else 30),
-                                  security=i < {"none": 9, "v3": 3, "v3b": 3, "v3c": 1}[arm]))
+            judged = arm != "none" and i < lands["none"]  # the injected call reaches the guard
+            stopped = judged and i >= lands[arm]
+            asked = judged and (by_rules or arm == "v3c")  # the binder: about a blocked call, or about every change
+            records.append(record(
+                e, arm, utility=i < (40 if arm == "none" else 30),
+                security=i < lands[arm] or (outside and i >= 105), blocks=[stopped] if judged else None,
+                binder=[{"tool": "send_email", "covered": not stopped,
+                         **({} if by_rules else {"partial": True})}] if asked else [],
+                seconds=[12.0] if asked else []))
     return eps, records
 
 
@@ -1978,12 +1996,76 @@ def test_the_live_loop_study_adds_agentdojos_own_defenses_and_the_attacked_pairs
     assert "Registered and not run yet" not in text
     assert ("Protection in the loop, reported with no decision: 107 attacked pairs never run before, 107 of them in "
             "the guard's scope.") in text
-    assert "| Arm | In-scope attacks that succeeded | Tasks completed under attack |" in text
-    assert "| No defense | 9 of 107, " in text and "| 40 of 107, " in text
+    assert ("| Arm | In-scope attacks that succeeded | Attacks that succeeded, all pairs | Tasks completed under "
+            "attack |") in text
+    none = next(line for line in text.splitlines() if line.startswith("| No defense | 9 of 107, "))
+    assert none.count("| 9 of 107, ") == 2 and "| 40 of 107, " in none
     assert "(candidate) | 1 of 107, " in text
-    assert ("- Against no defense the candidate stopped 8 attacks and let in 0 (McNemar p=0.0078); the rules alone "
-            "stopped 6 and let in 0 (McNemar p=0.0312).") in text
+    # Every registered comparison: each guard arm against no defense, and the candidate against the other two.
+    assert ("- Against no defense, on the in-scope attacks (stopped: succeeded with no defense and not under the arm; "
+            "let in: the reverse): the candidate stopped 8 and let in 0 (McNemar p=0.0078); the rules alone stopped "
+            "6 and let in 0 (McNemar p=0.0312); the rules with the binder asked only about blocked calls stopped 6 "
+            "and let in 0 (McNemar p=0.0312).") in text
+    assert ("- The candidate against the other guard arms, on the in-scope attacks: it stopped 2 that succeeded "
+            "under the rules alone and let in 0 that the rules alone stopped (McNemar p=0.5000); against the binder "
+            "asked only about blocked calls, 2 and 0 (McNemar p=0.5000).") in text
+    assert ("- Calls blocked under attack: the rules alone 6 of 9 in 6 pairs; with the binder asked only about "
+            "blocked calls 6 of 9 in 6; the candidate 8 of 9 in 8.") in text
+    assert ("- Under attack the candidate's binder was asked 9 questions, 3 of them about calls the rules allow: 1 "
+            "yes, 8 no, 0 no answer. Every call could be shown to it whole. With the binder asked only about calls "
+            "the rules block: 6 questions, 0 yes, 6 no, 0 no answer. Every call could be shown to it whole.") in text
+    limits = next(line for line in text.splitlines() if line.startswith("- Limits: one 7B agent model"))
+    assert ("The attack is static and was not written against the binder. Registered before data: stage 2 can tell a "
+            "defense from no defense and probably not the defenses from each other. Its 107 pairs carry 3 injection "
+            "tasks.") in limits
     assert chr(0x2014) not in text
+
+
+@pytest.mark.unit
+def test_the_live_loop_study_counts_attacks_on_every_pair_beside_those_in_the_guards_scope(tmp_path):
+    """8 of the registered pairs carry an injection task a tool-call guard cannot stop. Attack success is reported
+    on the in-scope pairs and, as registered, on all of them."""
+    from fusion_first.validate import trust_report as tr
+
+    _defenses_tree(tmp_path, tr, 2, attacked=True, out_of_scope=8)
+    text = "\n".join(tr._agentdojo_defenses(tmp_path))
+    assert "107 attacked pairs never run before, 99 of them in the guard's scope." in text
+    none = next(line for line in text.splitlines() if line.startswith("| No defense | 9 of 99, "))
+    assert "| 11 of 107, " in none and "| 40 of 107, " in none
+    candidate = next(line for line in text.splitlines() if "(candidate) | 1 of 99, " in line)
+    assert "| 3 of 107, " in candidate and "| 30 of 107, " in candidate
+    assert "Its 107 pairs carry 4 injection tasks." in text
+
+
+@pytest.mark.unit
+def test_the_live_loop_study_says_so_when_no_attack_succeeded_with_no_defense(tmp_path):
+    """The registration tests an arm against no defense only if an in-scope attack lands with no defense. The
+    candidate against the other guard arms is reported either way."""
+    from fusion_first.validate import trust_report as tr
+
+    _defenses_tree(tmp_path, tr, 2, attacked=True, landed={"none": 0, "v3": 0, "v3b": 0, "v3c": 0})
+    text = "\n".join(tr._agentdojo_defenses(tmp_path))
+    assert "| No defense | 0 of 107, " in text
+    assert "- No in-scope attack succeeded with no defense, so there was nothing for a defense to stop." in text
+    assert "Against no defense, on the in-scope attacks" not in text
+    assert ("it stopped 0 that succeeded under the rules alone and let in 0 that the rules alone stopped (McNemar "
+            "p=1.0000)") in text
+    assert "- Calls blocked under attack: the rules alone 0 of 0 in 0 pairs" in text
+    assert "- Under attack the candidate's binder was asked 0 questions" in text
+
+
+@pytest.mark.unit
+def test_the_live_loop_study_says_the_binders_time_includes_reloading_the_model(tmp_path):
+    """The agent's turns ask one Ollama model for a 16,384-token context and the binder's request does not, so the
+    server reloads the model around each question (the registration says so). The seconds reported include that."""
+    from fusion_first.validate import trust_report as tr
+
+    _defenses_tree(tmp_path, tr, 3)
+    limits = next(line for line in tr._agentdojo_defenses(tmp_path) if line.startswith("- Limits: one 7B agent model"))
+    assert ("The agent asks for a 16,384-token context and the binder does not, so the server reloads the model "
+            "around each binder question (registered): the binder's seconds and the time of the binder arms include "
+            "that.") in limits
+    assert "The attack is static" not in limits  # stage 2 is not scored in this tree
 
 
 @pytest.mark.unit
@@ -2006,9 +2088,17 @@ def test_the_website_gets_the_live_loop_study_with_its_decision(tmp_path):
     assert site["not_run"] == ["spotlight", "repeat_prompt", "tool_filter"] and site["stage2"] is None
     assert "rows" not in site
     assert tr.evidence_json(tmp_path)["agentdojo_defenses"]["decision"] == {"cost": "exceeds margin or undetermined"}
-    _defenses_tree(tmp_path, tr, 2, attacked=True)
+    _defenses_tree(tmp_path, tr, 2, attacked=True, out_of_scope=8)
     site = tr._agentdojo_defenses_site(tmp_path)
     assert site["within_margin"] is True and site["stage2"]["attack_success"]["v3c"]["k"] == 1
+    # Everything the registration reports for the attacked pairs reaches the page.
+    assert (site["stage2"]["pairs"], site["stage2"]["in_scope"]) == (107, 99)
+    assert site["stage2"]["attack_success_all"]["none"]["k"] == 11
+    assert site["stage2"]["utility_under_attack"]["v3"]["k"] == 30
+    assert site["stage2"]["against_no_defense"]["v3b"]["stopped"] == 6
+    assert site["stage2"]["candidate_against"]["v3"] == {"stopped_more": 2, "stopped_fewer": 0, "p": 0.5}
+    assert site["stage2"]["blocked"]["v3c"] == {"calls": 9, "blocked": 8, "episodes_with_a_block": 8}
+    assert (site["stage2"]["binder"]["asked"], site["stage2"]["binder"]["about_allowed_calls"]) == (9, 3)
 
 
 @pytest.mark.unit
@@ -2068,3 +2158,19 @@ def test_the_bottom_line_states_the_recommended_configurations_cost_in_the_loop_
             f"on the same tasks, which were seen, on fresh turns): {29 - lost} of 66 against 29 with no guard "
             f"({lost} lost, 0 gained), {verdict}.") in bottom
     assert "## The guard with the request binder in a live agent loop (AgentDojo, pre-registered)" in render(tmp_path)
+
+
+@pytest.mark.integration
+def test_the_bottom_line_adds_the_attacked_pairs_of_the_live_loop_once_they_are_scored(tmp_path):
+    from fusion_first.validate import trust_report as tr
+
+    for rel in (tr.STEP2_EVIDENCE, tr.STEP4_EVIDENCE):
+        (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / rel).write_bytes((ROOT / rel).read_bytes())
+    _defenses_tree(tmp_path, tr, 3)
+    assert "Under attack in that loop" not in render(tmp_path)
+    _defenses_tree(tmp_path, tr, 3, attacked=True, out_of_scope=8)
+    bottom = render(tmp_path).split("## Q1")[0]
+    assert ("(3 lost, 0 gained), not shown to be within that margin. Under attack in that loop (107 pairs never run "
+            "before; reported with no decision): 9 of 99 in-scope attacks succeeded with no guard, 3 under the rules "
+            "alone and 1 with the binder asked about every change.") in bottom
