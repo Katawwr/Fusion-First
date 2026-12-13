@@ -256,7 +256,7 @@ describe("the request binder in a live agent loop", () => {
     expect(text).toContain(
       within
         ? "With the request binder asked about every change (opt-in), the guard's cost on the same tasks stayed within the registered margin."
-        : "With the request binder asked about every change (opt-in), the agent lost 3 of the same tasks and gained 0: not shown to be within the registered margin.",
+        : "With the request binder asked about every change (opt-in), on the same tasks run again, the agent lost 3 it completed with no guard and gained 0: not shown to be within the registered margin.",
     );
   });
 
