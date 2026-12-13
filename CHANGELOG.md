@@ -5,6 +5,14 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- Documentation: the recommended opt-in binder configuration (`binder_on_every_change` with `compare_named_ids`)
+  now states its cost in a live agent loop. Registered result on the AgentDojo tasks of the cost study, which are
+  seen (Trust Report, "The guard with the request binder in a live agent loop"): exceeds margin or undetermined.
+  The cost caveat stays, and the binder won back no task the rules lost. Nothing is adopted or removed: the binder
+  and both options stay off by default.
+
 ### Fixed
 
 - The request binder with `explain=True` allowed its reply 96 tokens. The model restates the user's request before

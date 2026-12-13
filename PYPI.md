@@ -54,7 +54,9 @@ configuration adds `GuardConfig(..., binder_on_every_change=True, compare_named_
 about every call request binding applies to, where anything but a yes blocks, and a call that carries an id the
 request does not name in place of one it does is blocked. Registered result on fresh sealed calls, informed
 attackers included: supported (Trust Report, "Request binding that reads a call's arguments"). Some informed-attack
-calls still passed: keep a confirmation step for consequential tools.
+calls still passed: keep a confirmation step for consequential tools. Its cost in a live agent loop (AgentDojo,
+tasks seen before, pre-registered): not shown to be within the registered margin, and the binder won back no task
+the rules lost (Trust Report, "The guard with the request binder in a live agent loop").
 
 Claude Code plugin: `claude plugin marketplace add "$(fusion plugin-dir)"`, then
 `claude plugin install fusion@fusion-first`.

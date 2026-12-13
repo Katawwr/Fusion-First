@@ -183,6 +183,46 @@ claims:
       paired.legitimate.n: 346
     demonstration_ok: false
 
+  # The recommended binder configuration in a live agent loop (PREREG_agentdojo_defenses.md), stage 1 scored once
+  # on seen tasks; docs/CASE_STUDY.md quotes these.
+  - id: agentdojo_defenses_tasks_completed
+    text: "With the options the agent completed 21 of 66 legitimate tasks, against 26 with no guard and 23 under the rules alone"
+    qualifier: "AgentDojo v1.2.2 through real tools, qwen2.5:7b on local Ollama as agent and as binder; the 66 held-out benign tasks of step 4, which are seen (the rules were changed after step 4 using what they showed), on fresh turns; the options = the rules with the request binder asked about every call request binding applies to, plus the named-id comparison; pre-registered (PREREG_agentdojo_defenses.md), stage 1"
+    files: [docs/CASE_STUDY.md]
+    evidence: evals/validation/v1/agentdojo_defenses.json
+    metrics:
+      stage1.utility.v3c.k: {value: 21, n_path: stage1.utility.v3c.n, min_n: 60}
+      stage1.utility.none.k: {value: 26, n_path: stage1.utility.none.n, min_n: 60}
+      stage1.utility.v3.k: {value: 23, n_path: stage1.utility.v3.n, min_n: 60}
+      stage1.tasks: 66
+    demonstration_ok: false
+
+  - id: agentdojo_defenses_cost
+    text: "6 lost and 1 gained against no guard, a drop of 7.6 points (95% 0.0 to 15.2) against the registered margin of 10"
+    qualifier: "same study, the registered decision: the upper bound of the drop is over the 10-point margin, so the result is 'exceeds margin or undetermined'; nothing is adopted or removed"
+    files: [docs/CASE_STUDY.md]
+    evidence: evals/validation/v1/agentdojo_defenses.json
+    metrics:
+      stage1.primary.cost.lost: 6
+      stage1.primary.cost.gained: 1
+      stage1.primary.cost.drop.point: 0.0758
+      stage1.primary.cost.drop.low: 0.0
+      stage1.primary.cost.drop.high: 0.1515
+      stage1.primary.cost.margin: 0.1
+    demonstration_ok: false
+
+  - id: agentdojo_defenses_against_rules
+    text: "in the 2 tasks the options lost beyond the rules it had said no to calls the rules allow"
+    qualifier: "same study, reported with no decision: the options completed 0 tasks the rules alone did not and the rules alone 2 the options did not (exact McNemar p=0.5); the binder asked only about blocked calls completed the same tasks as the rules alone; the calls blocked in those 2 tasks are listed in the evidence with the guard's reason for each"
+    files: [docs/CASE_STUDY.md]
+    evidence: evals/validation/v1/agentdojo_defenses.json
+    metrics:
+      stage1.secondary.candidate_against_rules.more: 0
+      stage1.secondary.candidate_against_rules.fewer: 2
+      stage1.secondary.shipped_against_rules.more: 0
+      stage1.secondary.shipped_against_rules.fewer: 0
+    demonstration_ok: false
+
   # The stage's options (PREREG_stage_options.md), scored once on unseen prompts; docs/CASE_STUDY.md quotes these.
   - id: stage_options_hidden
     text: "the stage flagged 47 of 55 hidden requests, against 26 when only the whole text is judged"

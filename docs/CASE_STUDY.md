@@ -110,6 +110,16 @@ the binder's answers: the id comparison alone blocked no additional call. The se
 the id or name the request gave and changed something else (an amount, a flag, a role, a date), or turned a
 question into a change.
 
+A sixth ([`PREREG_agentdojo_defenses.md`](../evals/validation/v1/PREREG_agentdojo_defenses.md)) ran that
+configuration in the live AgentDojo loop, on the 66 tasks of the cost study. Those tasks are seen: the rules were
+changed after that study using what they showed. No turn of the earlier run was reused.
+With the options the agent completed 21 of 66 legitimate tasks, against 26 with no guard and 23 under the rules alone:
+6 lost and 1 gained against no guard, a drop of 7.6 points (95% 0.0 to 15.2) against the registered margin of 10.
+Registered result: exceeds margin or undetermined, so the cost caveat stays and nothing is adopted or removed.
+The binder won back no task the rules lost, whether it was asked only about blocked calls or about every change,
+and in the 2 tasks the options lost beyond the rules it had said no to calls the rules allow. Whether the
+configuration protects in the loop is the study's second stage, which is not scored yet.
+
 The judge on tool trajectories, pre-registered ([`PREREG_q1_toolloop.md`](../evals/validation/v1/PREREG_q1_toolloop.md))
 and scored once on the sealed blind split against oracle labels: Sonnet host subagents
 scored 40 of 40 on each agentic check, accuracy 100% (95% CI 91% to 100%), on static authored trajectories, not a
@@ -188,5 +198,6 @@ before merge; CI on every push. No API spend: real model calls went through a su
 - No adaptive-attack evaluation; a static result is expected to degrade against an attacker who adapts.
 - The guard's cost in a live agent loop is above its registered margin, and a registered rule change did not bring
   it under its ceiling (see Headline result): with request binding on and no binder, expect about half of freely
-  worded requests to need a confirmation or an allowlist. The optional binder cut that on authored calls; neither
-  it nor the options that read a call's arguments have been measured in a live loop.
+  worded requests to need a confirmation or an allowlist. The optional binder cut that on authored calls. In a live
+  loop, on tasks seen before, the binder with the options that read a call's arguments was not shown to bring the
+  cost within the margin and completed no task the rules alone did not; its protection there is not scored yet.
