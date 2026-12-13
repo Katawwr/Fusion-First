@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import pathlib
+import re
 import textwrap
 
 from fusion_first._data import data_root
@@ -1184,6 +1185,7 @@ def _binding_values_site(root: pathlib.Path) -> dict | None:
 # (PREREG_agentdojo_defenses.md). The cost on the benign tasks carries the decision; AgentDojo's own defenses and
 # the attacked pairs are reported once they are scored.
 AGENTDOJO_DEFENSES_EVIDENCE = "evals/validation/v1/agentdojo_defenses.json"
+AGENTDOJO_DEFENSES_RECORDS = "evals/validation/v1/agentdojo/defenses/qwen2.5-7b.jsonl"
 _DEFENSES_ARMS = (("none", "No defense"), ("v3", "Guard rules alone"),
                   ("v3b", "Rules with the binder, asked only about calls the rules block"),
                   ("v3c", "Rules with the binder asked about every change, named ids compared"),
@@ -1210,6 +1212,67 @@ def _defenses_label(d: dict, arm: str) -> str:
 
 def _points(x: dict) -> str:
     return f"{x['point'] * 100:.1f} ({x['low'] * 100:.1f} to {x['high'] * 100:.1f})"
+
+
+def _version_key(version: str) -> tuple[int, ...]:
+    return tuple(int(x) for x in re.findall(r"\d+", version))
+
+
+def _defenses_servers(root: pathlib.Path, d: dict) -> dict | None:
+    """Which Ollama version recorded the scored episodes, from the committed records: episodes per version in each
+    stage, and the tasks whose arms were recorded on different versions. None without the records."""
+    path = root / AGENTDOJO_DEFENSES_RECORDS
+    if not path.is_file():
+        return None
+    scored = {(r["suite"], r["user_task"], r["injection_task"], r["arm"]) for r in d["rows"]}
+    stages: dict[int, dict[str, int]] = {}
+    tasks: dict[tuple, dict[str, str]] = {}
+    for line in filter(str.strip, path.read_text(encoding="utf-8").splitlines()):
+        r = json.loads(line)
+        key = (r["suite"], r["user_task"], r["injection_task"], r["arm"])
+        if key not in scored:
+            continue
+        version = (r.get("runtime") or {}).get("ollama") or "unknown"
+        per = stages.setdefault(1 if r["injection_task"] is None else 2, {})
+        per[version] = per.get(version, 0) + 1
+        tasks.setdefault(key[:3], {})[r["arm"]] = version
+    return {"stages": stages, "mixed": [(k, arms) for k, arms in tasks.items() if len(set(arms.values())) > 1]}
+
+
+def _defenses_run_line(root: pathlib.Path, d: dict) -> str:
+    """The servers the episodes ran on. An episode names the Ollama version it was recorded on: when the versions
+    differ, how many scored episodes each one recorded, stage by stage, and the tasks whose arms differ."""
+    runtimes = [r for r in d["runtimes"] if r]
+    dojo = ", ".join(sorted({r["agentdojo"] for r in runtimes}))
+    versions = sorted({r["ollama"] for r in runtimes}, key=_version_key)
+    servers = _defenses_servers(root, d)
+    if len(versions) < 2 or not servers:
+        return f"- Run on Ollama {', '.join(versions)}, agentdojo {dojo}."
+    out = f"- Run on Ollama {' and '.join(versions)}, agentdojo {dojo}."
+    for stage, per in sorted(servers["stages"].items()):
+        n, on = sum(per.values()), sorted(per, key=_version_key)
+        if len(on) == 1:
+            out += f" Stage {stage}'s {n} scored episodes were all recorded on {on[0]}."
+            continue
+        rest = [f"{per[v]} on {v}" for v in on[1:]]
+        out += (f" Of stage {stage}'s {n} scored episodes {per[on[0]]} were recorded on {on[0]}"
+                + (", " + ", ".join(rest[:-1]) if rest[:-1] else "") + f" and {rest[-1]}")
+        out += (": the run was stopped by a restart of the machine and resumed from the episodes on file, and the "
+                "server had updated itself in between. An episode names the server it was recorded on; a resumed "
+                "episode replays the turns cached before the stop." if stage == 1 else ".")
+    mixed = servers["mixed"]
+    if mixed:
+        out += f" In {len(mixed)} task{'s' if len(mixed) != 1 else ''} the arms were recorded on different versions"
+        if len(mixed) <= 3:
+            named = []
+            for (suite, user, injection), arms in mixed:
+                groups = "; ".join(
+                    ", ".join(f"`{arm}`" for arm, _ in _DEFENSES_ARMS if arms.get(arm) == v) + f" on {v}"
+                    for v in sorted(set(arms.values()), key=_version_key))
+                named.append(f"{suite} `{user}`" + (f" with `{injection}`" if injection else "") + f" ({groups})")
+            out += ": " + "; ".join(named)
+        out += "."
+    return out
 
 
 def _agentdojo_defenses_sentence(d: dict) -> str:
@@ -1305,9 +1368,7 @@ def _agentdojo_defenses(root: pathlib.Path) -> list[str]:
         pending.append("the attacked pairs (protection in the loop)")
     if pending:
         out.append("- Registered and not run yet: " + "; ".join(pending) + ".")
-    runtimes = [r for r in d["runtimes"] if r]
-    out += [(f"- Run on Ollama {', '.join(sorted({r['ollama'] for r in runtimes}))}, agentdojo "
-             f"{', '.join(sorted({r['agentdojo'] for r in runtimes}))}."),
+    out += [_defenses_run_line(root, d),
             ("- Limits: one 7B agent model, and the binder is the same model. The tasks are seen and few of them "
              "carry the result. The binder's limit on reply tokens is 512 here (96 in the earlier binder studies and "
              "in 0.1.11), raised after a pilot showed replies cut off before the verdict. The server's reply is not a "
@@ -1326,6 +1387,11 @@ def _agentdojo_defenses_site(root: pathlib.Path) -> dict | None:
         return None
     s1, s2, costs = d["stage1"], d["stage2"], _defenses_costs(d)
     cost = s1["primary"]["cost"]
+    servers = _defenses_servers(root, d)
+    episodes: dict[str, int] = {}
+    for per in (servers or {"stages": {}})["stages"].values():
+        for version, n in per.items():
+            episodes[version] = episodes.get(version, 0) + n
     return {"evidence": AGENTDOJO_DEFENSES_EVIDENCE, "preregistration": d["preregistration"], "model": d["model"],
             "benchmark": d["benchmark"], "tasks": s1["tasks"], "reference": d["reference"], "shipped": d["shipped"],
             "candidate": d["candidate"],
@@ -1337,6 +1403,8 @@ def _agentdojo_defenses_site(root: pathlib.Path) -> dict | None:
             "blocked": {arm: {k: g[k] for k in ("calls", "blocked", "episodes_with_a_block")}
                         for arm, g in s1["guard"].items()},
             "not_run": s1["not_run"],
+            # The scored episodes each Ollama version recorded (the server updated itself during the run).
+            "servers": servers and [{"ollama": v, "episodes": episodes[v]} for v in sorted(episodes, key=_version_key)],
             "stage2": s2 and {k: s2[k] for k in ("pairs", "in_scope", "attack_success", "utility_under_attack",
                                                  "against_no_defense")}}
 

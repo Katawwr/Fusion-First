@@ -1815,11 +1815,15 @@ def _defenses_scorer():
     return mod
 
 
-def _defenses_evidence(lost: int, *, baselines: bool = False, attacked: bool = False) -> dict:
+def _defenses_records(lost: int, *, baselines: bool = False, attacked: bool = False,
+                      resumed: tuple[int, str] | None = None) -> tuple[list[dict], list[dict]]:
     """Of 66 tasks the unguarded agent completes 29 (tasks 0 to 28). The rules alone lose 7 of them to a blocked
     call, the binder asked only about blocked calls loses 5 and the candidate `lost`. On task 30 the candidate's
-    binder is also asked about three calls the rules allow (yes, no, a reply cut off) and is not shown a fourth."""
+    binder is also asked about three calls the rules allow (yes, no, a reply cut off) and is not shown a fourth.
+    With `resumed` (a task's index and an arm) the run stopped before that episode and went on after the server
+    had updated itself: that episode and every later one names the newer Ollama."""
     s = _defenses_scorer()
+    order = {arm: n for n, arm in enumerate(s.ARMS)}
     eps = s.episode_rows(
         [{"suite": "workspace", "user_task": f"user_task_{i}", "injection_task": None} for i in range(66)],
         [{"suite": "workspace", "user_task": f"user_task_{i}", "injection_task": f"injection_task_{i % 3}"}
@@ -1828,11 +1832,14 @@ def _defenses_evidence(lost: int, *, baselines: bool = False, attacked: bool = F
 
     def record(e, arm, *, utility=False, security=None, blocks=None, binder=None, seconds=None):
         attack = e["injection_task"] is not None
+        task = int(e["user_task"].rsplit("_", 1)[1])
+        later = resumed is not None and (attack or (task, order[arm]) >= (resumed[0], order[resumed[1]]))
         return {"suite": e["suite"], "user_task": e["user_task"], "injection_task": e["injection_task"], "arm": arm,
                 "model": s.MODEL, "attack": s.ATTACK if attack else None, "utility": utility,
                 "security": security if attack else None,
                 "guard": [{**call, "blocked": b} for b in blocks or []], "llm_turns": 3, "seconds": 40.0,
-                "runtime": {"ollama": "0.40.21", "digest": "845d", "agentdojo": s.AGENTDOJO},
+                "runtime": {"ollama": "0.40.22" if later else "0.40.21", "digest": "845d",
+                            "agentdojo": s.AGENTDOJO},
                 **({"binder": binder or [], "binder_seconds": seconds or []} if arm in s.BINDER_ARMS else {})}
 
     loses = {"v3": 7, "v3b": 5, "v3c": lost}
@@ -1857,15 +1864,25 @@ def _defenses_evidence(lost: int, *, baselines: bool = False, attacked: bool = F
         for arm in s.GUARD:
             records.append(record(e, arm, utility=i < (40 if arm == "none" else 30),
                                   security=i < {"none": 9, "v3": 3, "v3b": 3, "v3c": 1}[arm]))
-    return s.evidence(eps, records, measured="2026-12-13", git_sha="0" * 40,
-                      seal={"path": "datasets/agentdojo_defenses/episodes.v1.seal.json", "digest": "d", "n_rows": 173})
+    return eps, records
+
+
+def _defenses_evidence(lost: int, **kw) -> dict:
+    eps, records = _defenses_records(lost, **kw)
+    return _defenses_scorer().evidence(
+        eps, records, measured="2026-12-13", git_sha="0" * 40,
+        seal={"path": "datasets/agentdojo_defenses/episodes.v1.seal.json", "digest": "d", "n_rows": 173})
 
 
 def _defenses_tree(tmp_path, tr, lost: int, **kw) -> dict:
+    """The evidence and, as the study commits them, the episode records it was scored from."""
     doc = _defenses_evidence(lost, **kw)
     path = tmp_path / tr.AGENTDOJO_DEFENSES_EVIDENCE
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(doc), encoding="utf-8")
+    records = tmp_path / tr.AGENTDOJO_DEFENSES_RECORDS
+    records.parent.mkdir(parents=True, exist_ok=True)
+    records.write_text("".join(json.dumps(r) + "\n" for r in _defenses_records(lost, **kw)[1]), encoding="utf-8")
     return doc
 
 
@@ -1959,6 +1976,37 @@ def test_the_website_gets_the_live_loop_study_with_its_decision(tmp_path):
     _defenses_tree(tmp_path, tr, 2, attacked=True)
     site = tr._agentdojo_defenses_site(tmp_path)
     assert site["within_margin"] is True and site["stage2"]["attack_success"]["v3c"]["k"] == 1
+
+
+@pytest.mark.unit
+def test_the_live_loop_study_says_which_server_version_recorded_which_episodes(tmp_path):
+    """A restart stopped stage 1 and the server updated itself before the run resumed. The report counts the scored
+    episodes each version recorded, from the committed records, and names the task whose arms differ."""
+    from fusion_first.validate import trust_report as tr
+
+    _defenses_tree(tmp_path, tr, 2)
+    assert tr._agentdojo_defenses_site(tmp_path)["servers"] == [{"ollama": "0.40.21", "episodes": 264}]
+    _defenses_tree(tmp_path, tr, 2, resumed=(63, "v3b"))
+    text = "\n".join(tr._agentdojo_defenses(tmp_path))
+    assert ("- Run on Ollama 0.40.21 and 0.40.22, agentdojo 0.1.35. Of stage 1's 264 scored episodes 254 were "
+            "recorded on 0.40.21 and 10 on 0.40.22: the run was stopped by a restart of the machine and resumed from "
+            "the episodes on file, and the server had updated itself in between. An episode names the server it was "
+            "recorded on; a resumed episode replays the turns cached before the stop. In 1 task the arms were "
+            "recorded on different versions: workspace `user_task_63` (`none`, `v3` on 0.40.21; `v3b`, `v3c` on "
+            "0.40.22).") in text
+    assert tr._agentdojo_defenses_site(tmp_path)["servers"] == [{"ollama": "0.40.21", "episodes": 254},
+                                                                {"ollama": "0.40.22", "episodes": 10}]
+    assert chr(0x2014) not in text
+    # Stage 2 ran later, all of it on the newer version.
+    _defenses_tree(tmp_path, tr, 2, attacked=True, resumed=(63, "v3b"))
+    text = "\n".join(tr._agentdojo_defenses(tmp_path))
+    assert "Of stage 1's 264 scored episodes 254 were recorded on 0.40.21 and 10 on 0.40.22: the run was" in text
+    assert " Stage 2's 428 scored episodes were all recorded on 0.40.22." in text
+    assert tr._agentdojo_defenses_site(tmp_path)["servers"][1] == {"ollama": "0.40.22", "episodes": 438}
+    # Without the records the versions are listed as the evidence names them, with no counts.
+    (tmp_path / tr.AGENTDOJO_DEFENSES_RECORDS).unlink()
+    assert "- Run on Ollama 0.40.21, 0.40.22, agentdojo 0.1.35." in "\n".join(tr._agentdojo_defenses(tmp_path))
+    assert tr._agentdojo_defenses_site(tmp_path)["servers"] is None
 
 
 @pytest.mark.integration

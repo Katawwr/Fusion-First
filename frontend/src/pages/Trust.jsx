@@ -277,6 +277,11 @@ export function LiveLoopSection({ s }) {
         {b.no_answer ? ` (${b.cut_off} cut off at the reply limit)` : ""}
         {b.median_seconds == null ? "" : `; median ${b.median_seconds.toFixed(1)} s each`}.{" "}
         {pending.length ? `Registered and not run yet: ${pending.join("; ")}. ` : ""}
+        {s.servers?.length > 1
+          ? `Recorded on Ollama ${s.servers
+              .map((v, i) => `${v.ollama} (${v.episodes}${i ? "" : " episodes"})`)
+              .join(" and ")}: a restart stopped the run and the server had updated itself before it resumed. `
+          : ""}
         Limits: one 7B model, which is also the binder; the tasks are seen and few of them carry the result; the
         binder's reply limit is 512 tokens here, 96 in 0.1.11.
       </p>

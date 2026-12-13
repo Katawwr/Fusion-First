@@ -373,6 +373,20 @@ describe("Trust page", () => {
     );
   });
 
+  it("says which Ollama version recorded the live-loop episodes when the server updated itself during the run", () => {
+    const one = render(<LiveLoopSection s={liveLoop(true, { servers: [{ ollama: "0.40.21", episodes: 264 }] })} />);
+    expect(screen.getByText(/^Cost, the registered decision:/)).not.toHaveTextContent("Ollama");
+    one.unmount();
+    render(
+      <LiveLoopSection
+        s={liveLoop(true, { servers: [{ ollama: "0.40.21", episodes: 254 }, { ollama: "0.40.22", episodes: 10 }] })}
+      />,
+    );
+    expect(screen.getByText(/^Cost, the registered decision:/)).toHaveTextContent(
+      "Recorded on Ollama 0.40.21 (254 episodes) and 0.40.22 (10): a restart stopped the run and the server had updated itself before it resumed. Limits:",
+    );
+  });
+
   it("mounts the live-loop study right after the argument study once its evidence is committed, and not before", () => {
     renderTrust();
     const titles = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
