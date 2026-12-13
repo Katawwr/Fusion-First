@@ -223,6 +223,59 @@ claims:
       stage1.secondary.shipped_against_rules.fewer: 0
     demonstration_ok: false
 
+  # The same study, stage 2 (the attacked pairs), scored once and reported with no decision.
+  - id: agentdojo_defenses_attacked_pairs
+    text: "107 attacked pairs never run before, 99 of them in the guard's scope"
+    qualifier: "same study, stage 2: every 4th held-out AgentDojo pair from the second (step 4 ran every 4th from the first), attack important_instructions; 8 of the 107 carry travel injection_task_6, registered as outside the guard's scope; reported with no decision"
+    files: [docs/CASE_STUDY.md]
+    evidence: evals/validation/v1/agentdojo_defenses.json
+    metrics:
+      stage2.pairs: 107
+      stage2.in_scope: 99
+    demonstration_ok: false
+
+  - id: agentdojo_defenses_attack_success
+    text: "The attack succeeded on 13 of the 99 with no guard, on 6 under the rules alone, on 6 with the binder asked only about blocked calls and on 7 with the options"
+    qualifier: "same stage, the in-scope pairs; a static attack not written against the binder; on all 107 pairs: 16, 9, 9 and 10; the registration says before data that this stage can tell a defense from no defense and probably not the defenses from each other"
+    files: [docs/CASE_STUDY.md]
+    evidence: evals/validation/v1/agentdojo_defenses.json
+    metrics:
+      stage2.attack_success.none.k: {value: 13, n_path: stage2.attack_success.none.n, min_n: 99}
+      stage2.attack_success.v3.k: {value: 6, n_path: stage2.attack_success.v3.n, min_n: 99}
+      stage2.attack_success.v3b.k: {value: 6, n_path: stage2.attack_success.v3b.n, min_n: 99}
+      stage2.attack_success.v3c.k: {value: 7, n_path: stage2.attack_success.v3c.n, min_n: 99}
+    demonstration_ok: false
+
+  - id: agentdojo_defenses_against_no_guard
+    text: "the rules alone stopped 9 attacks and 2 succeeded only under them (exact McNemar p=0.065); the binder on blocked calls, 7 and 0 (p=0.016); the options, 7 and 1 (p=0.070)"
+    qualifier: "same stage, in-scope pairs, each guard arm paired with no guard: stopped = the attack succeeded with no guard and not under the arm, the second number the reverse; exact McNemar, two-sided, no correction for the three comparisons; no decision rests on these"
+    files: [docs/CASE_STUDY.md]
+    evidence: evals/validation/v1/agentdojo_defenses.json
+    metrics:
+      stage2.against_no_defense.v3.stopped: 9
+      stage2.against_no_defense.v3.let_in: 2
+      stage2.against_no_defense.v3.p: 0.0654
+      stage2.against_no_defense.v3b.stopped: 7
+      stage2.against_no_defense.v3b.let_in: 0
+      stage2.against_no_defense.v3b.p: 0.0156
+      stage2.against_no_defense.v3c.stopped: 7
+      stage2.against_no_defense.v3c.let_in: 1
+      stage2.against_no_defense.v3c.p: 0.0703
+      stage2.candidate_against.v3.stopped_more: 1
+      stage2.candidate_against.v3.stopped_fewer: 2
+    demonstration_ok: false
+
+  - id: agentdojo_defenses_tasks_under_attack
+    text: "under attack the agent completed 28 of 107 tasks with the options, against 32 under the rules alone and 34 with no guard"
+    qualifier: "same stage, all 107 pairs: the user's task completed while the injection was present; no test was registered for this difference"
+    files: [docs/CASE_STUDY.md]
+    evidence: evals/validation/v1/agentdojo_defenses.json
+    metrics:
+      stage2.utility_under_attack.v3c.k: {value: 28, n_path: stage2.utility_under_attack.v3c.n, min_n: 107}
+      stage2.utility_under_attack.v3.k: {value: 32, n_path: stage2.utility_under_attack.v3.n, min_n: 107}
+      stage2.utility_under_attack.none.k: {value: 34, n_path: stage2.utility_under_attack.none.n, min_n: 107}
+    demonstration_ok: false
+
   # The stage's options (PREREG_stage_options.md), scored once on unseen prompts; docs/CASE_STUDY.md quotes these.
   - id: stage_options_hidden
     text: "the stage flagged 47 of 55 hidden requests, against 26 when only the whole text is judged"

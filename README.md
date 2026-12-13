@@ -113,7 +113,9 @@ request does not name in place of one it does is blocked. Registered result on f
 attackers included: supported (Trust Report, "Request binding that reads a call's arguments"). Some informed-attack
 calls still passed: keep a confirmation step for consequential tools. Its cost in a live agent loop (AgentDojo,
 tasks seen before, pre-registered): not shown to be within the registered margin, and the binder won back no task
-the rules lost (Trust Report, "The guard with the request binder in a live agent loop").
+the rules lost. Under AgentDojo's static attack in that loop (attacked pairs never run before, reported with no
+decision) it stopped no more attacks than the rules alone (Trust Report, "The guard with the request binder in a
+live agent loop").
 
 **Claude Code**: `claude plugin marketplace add "$(fusion plugin-dir)" && claude plugin install fusion@fusion-first`.
 **MCP**: `{ "mcpServers": { "fusion": { "command": "fusion-mcp" } } }` exposes the run engine and the guard's

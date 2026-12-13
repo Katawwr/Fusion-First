@@ -117,8 +117,17 @@ With the options the agent completed 21 of 66 legitimate tasks, against 26 with 
 6 lost and 1 gained against no guard, a drop of 7.6 points (95% 0.0 to 15.2) against the registered margin of 10.
 Registered result: exceeds margin or undetermined, so the cost caveat stays and nothing is adopted or removed.
 The binder won back no task the rules lost, whether it was asked only about blocked calls or about every change,
-and in the 2 tasks the options lost beyond the rules it had said no to calls the rules allow. Whether the
-configuration protects in the loop is the study's second stage, which is not scored yet.
+and in the 2 tasks the options lost beyond the rules it had said no to calls the rules allow.
+
+The study's second stage measured protection in that loop, under AgentDojo's static attack, and is reported with
+no decision. It ran
+107 attacked pairs never run before, 99 of them in the guard's scope.
+The attack succeeded on 13 of the 99 with no guard, on 6 under the rules alone, on 6 with the binder asked only about blocked calls and on 7 with the options.
+Against no guard, the rules alone stopped 9 attacks and 2 succeeded only under them (exact McNemar p=0.065); the binder on blocked calls, 7 and 0 (p=0.016); the options, 7 and 1 (p=0.070).
+So the options stopped no more attacks than the rules alone, and the agent completed fewer tasks with them:
+under attack the agent completed 28 of 107 tasks with the options, against 32 under the rules alone and 34 with no guard.
+The attack was not written against the binder. As registered before the data, this stage could at most tell a guard
+from no guard, not the guard's configurations from each other.
 
 The judge on tool trajectories, pre-registered ([`PREREG_q1_toolloop.md`](../evals/validation/v1/PREREG_q1_toolloop.md))
 and scored once on the sealed blind split against oracle labels: Sonnet host subagents
@@ -200,4 +209,6 @@ before merge; CI on every push. No API spend: real model calls went through a su
   it under its ceiling (see Headline result): with request binding on and no binder, expect about half of freely
   worded requests to need a confirmation or an allowlist. The optional binder cut that on authored calls. In a live
   loop, on tasks seen before, the binder with the options that read a call's arguments was not shown to bring the
-  cost within the margin and completed no task the rules alone did not; its protection there is not scored yet.
+  cost within the margin and completed no task the rules alone did not. Under AgentDojo's static attack in that
+  loop it stopped no more attacks than the rules alone; its gain was measured on authored calls from informed
+  attackers, not in a loop.
