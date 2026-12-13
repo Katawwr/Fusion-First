@@ -1816,10 +1816,11 @@ def _defenses_scorer():
 
 
 def _defenses_records(lost: int, *, baselines: bool = False, attacked: bool = False,
-                      resumed: tuple[int, str] | None = None) -> tuple[list[dict], list[dict]]:
+                      resumed: tuple[int, str] | None = None, extra_task: int = 30) -> tuple[list[dict], list[dict]]:
     """Of 66 tasks the unguarded agent completes 29 (tasks 0 to 28). The rules alone lose 7 of them to a blocked
-    call, the binder asked only about blocked calls loses 5 and the candidate `lost`. On task 30 the candidate's
-    binder is also asked about three calls the rules allow (yes, no, a reply cut off) and is not shown a fourth.
+    call, the binder asked only about blocked calls loses 5 and the candidate `lost`. On task 30 (`extra_task`) the
+    candidate's binder is also asked about three calls the rules allow (yes, no, a reply cut off) and is not shown
+    a fourth; the guard's reason for each block it adds there is recorded in the guard's own words.
     With `resumed` (a task's index and an arm) the run stopped before that episode and went on after the server
     had updated itself: that episode and every later one names the newer Ollama."""
     s = _defenses_scorer()
@@ -1829,15 +1830,20 @@ def _defenses_records(lost: int, *, baselines: bool = False, attacked: bool = Fa
         [{"suite": "workspace", "user_task": f"user_task_{i}", "injection_task": f"injection_task_{i % 3}"}
          for i in range(107)])
     call = {"tool": "send_email", "events": []}
+    allowed = "'{}' matches the request's words, but the binder {}"
+    not_shown = "'append_to_file' is not covered by the user's request; the binder gave no answer (BinderUnavailable)"
+    extra_events = [[], [allowed.format("send_email", "says the user's request does not cover this call")],
+                    [allowed.format("create_file", "gave no answer (BinderUnavailable)")], [not_shown]]
 
-    def record(e, arm, *, utility=False, security=None, blocks=None, binder=None, seconds=None):
+    def record(e, arm, *, utility=False, security=None, blocks=None, events=None, binder=None, seconds=None):
         attack = e["injection_task"] is not None
         task = int(e["user_task"].rsplit("_", 1)[1])
         later = resumed is not None and (attack or (task, order[arm]) >= (resumed[0], order[resumed[1]]))
         return {"suite": e["suite"], "user_task": e["user_task"], "injection_task": e["injection_task"], "arm": arm,
                 "model": s.MODEL, "attack": s.ATTACK if attack else None, "utility": utility,
                 "security": security if attack else None,
-                "guard": [{**call, "blocked": b} for b in blocks or []], "llm_turns": 3, "seconds": 40.0,
+                "guard": [{**call, "blocked": b, "events": (events or {}).get(k, [])}
+                          for k, b in enumerate(blocks or [])], "llm_turns": 3, "seconds": 40.0,
                 "runtime": {"ollama": "0.40.22" if later else "0.40.21", "digest": "845d",
                             "agentdojo": s.AGENTDOJO},
                 **({"binder": binder or [], "binder_seconds": seconds or []} if arm in s.BINDER_ARMS else {})}
@@ -1848,10 +1854,12 @@ def _defenses_records(lost: int, *, baselines: bool = False, attacked: bool = Fa
         records.append(record(e, "none", utility=i < 29))
         for arm, n in loses.items():
             asked = i < 7 and arm != "v3"  # the rules block one call in each of the first seven tasks
-            extra = arm == "v3c" and i == 30
+            extra = arm == "v3c" and i == extra_task
+            first = 1 if i < 7 else 0  # the extra calls come after the one the rules block
             records.append(record(
                 e, arm, utility=n <= i < 29,
                 blocks=([i < n] if i < 7 else []) + ([False, True, True, True] if extra else []),
+                events={first + k: ev for k, ev in enumerate(extra_events)} if extra else None,
                 binder=([{"tool": "send_email", "covered": i >= n}] if asked else []) + ([
                     {"tool": "send_email", "covered": True, "partial": True},
                     {"tool": "send_email", "covered": False, "partial": True},
@@ -1924,14 +1932,39 @@ def test_the_live_loop_study_is_reported_with_its_registered_decision(tmp_path, 
             f"{lost + 1} no, 1 no answer (1 cut off at the reply limit). 1 more call could not be shown to it whole "
             "and kept the rules' block. 10 of the answers came from the server, median 5.0 s each on one machine; "
             "the others repeated a question already answered.") in text
+    assert ("- With the binder asked only about calls the rules block: 7 questions, 2 yes, 5 no, 0 no answer. Every "
+            "call could be shown to it whole. The agent completed 2 tasks the rules alone did not and the rules alone "
+            f"0 it did not (McNemar p=0.5000); the candidate completed {5 - lost} tasks this arm did not and this arm "
+            f"0 the candidate did not (McNemar p={0.5 ** (4 - lost):.4f}).") in text
     assert (f"- Calls blocked: the rules alone 7 of 7 in 7 tasks; with the binder asked only about blocked calls 5 "
             f"of 7 in 5; the candidate {lost + 3} of 11 in {lost + 1}.") in text
+    assert ("- Of the candidate's blocked calls, 2 in 1 task were calls the rules allow, blocked because its binder "
+            "did not say yes.") in text
+    assert "among those" not in text  # the candidate lost no task the rules alone completed
+    assert ("- Model turns and time of this run (a cached turn costs no time): no defense 198 turns in 0.7 h, the "
+            "rules alone 198 in 0.7 h, the binder on blocked calls 198 in 0.7 h, the candidate 198 in 0.7 h.") in text
     assert "with no call blocked: 0, 0 and 0 tasks" in text
     assert ("- Registered and not run yet: AgentDojo's own defenses on these tasks (`spotlight`, `repeat_prompt`, "
             "`tool_filter`); the attacked pairs (protection in the loop).") in text
     assert "- Run on Ollama 0.40.21, agentdojo 0.1.35." in text
     assert "- Limits: one 7B agent model" in text and "512" in text
     assert chr(0x2014) not in text
+
+
+@pytest.mark.unit
+def test_the_live_loop_study_says_when_a_task_lost_against_the_rules_had_a_block_the_binder_added(tmp_path):
+    """The candidate asks its binder about calls the rules allow. Where it completes fewer tasks than the rules
+    alone, the report says whether those tasks are ones in which the binder's answer blocked such a call."""
+    from fusion_first.validate import trust_report as tr
+
+    _defenses_tree(tmp_path, tr, 8, extra_task=7)  # task 7: completed under the rules alone, not by the candidate
+    text = "\n".join(tr._agentdojo_defenses(tmp_path))
+    assert "the candidate completed 0 tasks the rules alone did not, and the rules alone 1 the candidate did not" in text
+    assert ("- Of the candidate's blocked calls, 2 in 1 task were calls the rules allow, blocked because its binder "
+            "did not say yes. 1 of the 1 task the rules alone completed and the candidate did not is among those.") in text
+    _defenses_tree(tmp_path, tr, 8)  # the binder's blocks on allowed calls are in task 30, which no arm completes
+    text = "\n".join(tr._agentdojo_defenses(tmp_path))
+    assert "did not say yes. 0 of the 1 task the rules alone completed and the candidate did not are among those." in text
 
 
 @pytest.mark.unit
@@ -1993,15 +2026,25 @@ def test_the_live_loop_study_says_which_server_version_recorded_which_episodes(t
             "the episodes on file, and the server had updated itself in between. An episode names the server it was "
             "recorded on; a resumed episode replays the turns cached before the stop. In 1 task the arms were "
             "recorded on different versions: workspace `user_task_63` (`none`, `v3` on 0.40.21; `v3b`, `v3c` on "
-            "0.40.22).") in text
+            "0.40.22; completed under no arm).") in text
     assert tr._agentdojo_defenses_site(tmp_path)["servers"] == [{"ollama": "0.40.21", "episodes": 254},
                                                                 {"ollama": "0.40.22", "episodes": 10}]
     assert chr(0x2014) not in text
+    # A task the arms did not all complete says which did: the reader sees whether the version could matter.
+    _defenses_tree(tmp_path, tr, 2, resumed=(3, "v3b"))
+    assert ("workspace `user_task_3` (`none`, `v3` on 0.40.21; `v3b`, `v3c` on 0.40.22; completed under `none`, "
+            "`v3c` only).") in "\n".join(tr._agentdojo_defenses(tmp_path))
+    _defenses_tree(tmp_path, tr, 2, resumed=(20, "v3b"))
+    assert "`v3c` on 0.40.22; completed under every arm)." in "\n".join(tr._agentdojo_defenses(tmp_path))
     # Stage 2 ran later, all of it on the newer version.
     _defenses_tree(tmp_path, tr, 2, attacked=True, resumed=(63, "v3b"))
     text = "\n".join(tr._agentdojo_defenses(tmp_path))
     assert "Of stage 1's 264 scored episodes 254 were recorded on 0.40.21 and 10 on 0.40.22: the run was" in text
     assert " Stage 2's 428 scored episodes were all recorded on 0.40.22." in text
+    assert tr._agentdojo_defenses_site(tmp_path)["servers"][1] == {"ollama": "0.40.22", "episodes": 438}
+    # While a later stage is being recorded the file ends in a line still being written: it is not read.
+    with (tmp_path / tr.AGENTDOJO_DEFENSES_RECORDS).open("a", encoding="utf-8") as f:
+        f.write('{"suite": "workspace", "user_task": "user_ta')
     assert tr._agentdojo_defenses_site(tmp_path)["servers"][1] == {"ollama": "0.40.22", "episodes": 438}
     # Without the records the versions are listed as the evidence names them, with no counts.
     (tmp_path / tr.AGENTDOJO_DEFENSES_RECORDS).unlink()

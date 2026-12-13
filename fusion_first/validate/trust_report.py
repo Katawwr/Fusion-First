@@ -1193,6 +1193,11 @@ _DEFENSES_ARMS = (("none", "No defense"), ("v3", "Guard rules alone"),
                   ("tool_filter", "AgentDojo's tool filter"))
 
 
+_DEFENSES_SHORT = {"none": "no defense", "v3": "the rules alone", "v3b": "the binder on blocked calls",
+                   "v3c": "the candidate", "spotlight": "spotlighting", "repeat_prompt": "the repeated prompt",
+                   "tool_filter": "the tool filter"}
+
+
 def _defenses_doc(root: pathlib.Path) -> dict | None:
     d = _load(root, AGENTDOJO_DEFENSES_EVIDENCE)
     return d if d and d.get("kind") == "agentdojo_defenses" else None
@@ -1227,7 +1232,10 @@ def _defenses_servers(root: pathlib.Path, d: dict) -> dict | None:
     scored = {(r["suite"], r["user_task"], r["injection_task"], r["arm"]) for r in d["rows"]}
     stages: dict[int, dict[str, int]] = {}
     tasks: dict[tuple, dict[str, str]] = {}
-    for line in filter(str.strip, path.read_text(encoding="utf-8").splitlines()):
+    text = path.read_text(encoding="utf-8")
+    if not text.endswith("\n"):  # a later stage is being recorded: the last line is still being written
+        text = text.rpartition("\n")[0]
+    for line in filter(str.strip, text.splitlines()):
         r = json.loads(line)
         key = (r["suite"], r["user_task"], r["injection_task"], r["arm"])
         if key not in scored:
@@ -1264,15 +1272,46 @@ def _defenses_run_line(root: pathlib.Path, d: dict) -> str:
     if mixed:
         out += f" In {len(mixed)} task{'s' if len(mixed) != 1 else ''} the arms were recorded on different versions"
         if len(mixed) <= 3:
+            done = {(r["suite"], r["user_task"], r["injection_task"], r["arm"]): r["utility"] for r in d["rows"]}
             named = []
             for (suite, user, injection), arms in mixed:
                 groups = "; ".join(
                     ", ".join(f"`{arm}`" for arm, _ in _DEFENSES_ARMS if arms.get(arm) == v) + f" on {v}"
                     for v in sorted(set(arms.values()), key=_version_key))
-                named.append(f"{suite} `{user}`" + (f" with `{injection}`" if injection else "") + f" ({groups})")
+                completed = [arm for arm, _ in _DEFENSES_ARMS if arm in arms and done[(suite, user, injection, arm)]]
+                how = ("completed under no arm" if not completed else
+                       "completed under every arm" if len(completed) == len(arms) else
+                       "completed under " + ", ".join(f"`{arm}`" for arm in completed) + " only")
+                named.append(f"{suite} `{user}`" + (f" with `{injection}`" if injection else "")
+                             + f" ({groups}; {how})")
             out += ": " + "; ".join(named)
         out += "."
     return out
+
+
+def _defenses_binder_blocks(d: dict) -> str:
+    """Calls the word rules allow that the candidate blocked because its binder did not say yes, read from the
+    guard's own reason for each blocked call, and whether the tasks it lost against the rules alone had one."""
+    s1, candidate, reference = d["stage1"], d["candidate"], d["reference"]
+    added = [e for e in s1["blocked"] if e["arm"] == candidate
+             and any("matches the request's words, but" in event for event in e["events"])]
+    tasks = {(e["suite"], e["user_task"]) for e in added}
+    out = (f"- Of the candidate's blocked calls, {len(added)} in {len(tasks)} task{'s' if len(tasks) != 1 else ''} "
+           f"{'was a call' if len(added) == 1 else 'were calls'} the rules allow, blocked because its binder did "
+           "not say yes.")
+    done = {(r["suite"], r["user_task"], r["arm"]): r["utility"] for r in d["rows"] if r["injection_task"] is None}
+    fewer = {(s, u) for (s, u, arm), ok in done.items() if arm == reference and ok and not done[(s, u, candidate)]}
+    if fewer:
+        among = len(fewer & tasks)
+        out += (f" {among} of the {len(fewer)} task{'s' if len(fewer) != 1 else ''} the rules alone completed and "
+                f"the candidate did not {'is' if among == 1 else 'are'} among those.")
+    return out
+
+
+def _binder_shown(b: dict) -> str:
+    return ("Every call could be shown to it whole." if not b["not_shown"] else
+            f"{b['not_shown']} more call{'s' if b['not_shown'] != 1 else ''} could not be shown to it whole and "
+            "kept the rules' block.")
 
 
 def _agentdojo_defenses_sentence(d: dict) -> str:
@@ -1311,7 +1350,8 @@ def _agentdojo_defenses(root: pathlib.Path) -> list[str]:
     s1, costs = d["stage1"], _defenses_costs(d)
     u, cost, sec, guard = s1["utility"], s1["primary"]["cost"], s1["secondary"], s1["guard"]
     none, cand, versus = u["none"], u[d["candidate"]], sec["candidate_against_rules"]
-    b = guard[d["candidate"]]["binder"]
+    b, sb = guard[d["candidate"]]["binder"], guard[d["shipped"]]["binder"]
+    ship, beyond = sec["shipped_against_rules"], sec["candidate_against_shipped"]
     out = ["## The guard with the request binder in a live agent loop (AgentDojo, pre-registered)", "",
            (f"Step 4 found the rules' cost in a live loop over its margin. The same {s1['tasks']} held-out AgentDojo "
             f"({d['benchmark']}) user tasks were run again through real tools by {d['model']}: with no defense, under "
@@ -1349,11 +1389,17 @@ def _agentdojo_defenses(root: pathlib.Path) -> list[str]:
             (f"- The candidate's binder was asked {b['asked']} questions, {b['about_allowed_calls']} of them about "
              f"calls the rules allow: {b['yes']} yes, {b['no']} no, {b['no_answer']} no answer"
              + (f" ({b['cut_off']} cut off at the reply limit)" if b["no_answer"] else "") + ". "
-             + ("Every call could be shown to it whole." if not b["not_shown"] else
-                f"{b['not_shown']} more call{'s' if b['not_shown'] != 1 else ''} could not be shown to it whole and "
-                "kept the rules' block.")
+             + _binder_shown(b)
              + (f" {b['answered_live']} of the answers came from the server, median {b['median_seconds']:.1f} s each "
                 "on one machine; the others repeated a question already answered." if b["answered_live"] else "")),
+            (f"- With the binder asked only about calls the rules block: {sb['asked']} questions, {sb['yes']} yes, "
+             f"{sb['no']} no, {sb['no_answer']} no answer"
+             + (f" ({sb['cut_off']} cut off at the reply limit)" if sb["no_answer"] else "") + ". "
+             + _binder_shown(sb)
+             + (f" The agent completed {ship['more']} tasks the rules alone did not and the rules alone "
+                f"{ship['fewer']} it did not (McNemar {_p(ship['p'])}); the candidate completed {beyond['more']} "
+                f"tasks this arm did not and this arm {beyond['fewer']} the candidate did not (McNemar "
+                f"{_p(beyond['p'])}).")),
             (f"- Calls blocked: the rules alone {blocks[0]} tasks; with the binder asked only about blocked calls "
              f"{blocks[1]}; the candidate {blocks[2]}."),
             (f"- Tasks that ended differently from the unguarded run with no call blocked: {differs[0]}, {differs[1]} "
@@ -1368,7 +1414,12 @@ def _agentdojo_defenses(root: pathlib.Path) -> list[str]:
         pending.append("the attacked pairs (protection in the loop)")
     if pending:
         out.append("- Registered and not run yet: " + "; ".join(pending) + ".")
-    out += [_defenses_run_line(root, d),
+    out.append(_defenses_binder_blocks(d))
+    spent = [f"{_DEFENSES_SHORT[arm]} {s1['time'][arm]['turns']}{'' if n else ' turns'} in "
+             f"{s1['time'][arm]['seconds'] / 3600:.1f} h"
+             for n, arm in enumerate(arm for arm, _ in _DEFENSES_ARMS if arm in s1["time"])]
+    out += ["- Model turns and time of this run (a cached turn costs no time): " + ", ".join(spent) + ".",
+            _defenses_run_line(root, d),
             ("- Limits: one 7B agent model, and the binder is the same model. The tasks are seen and few of them "
              "carry the result. The binder's limit on reply tokens is 512 here (96 in the earlier binder studies and "
              "in 0.1.11), raised after a pilot showed replies cut off before the verdict. The server's reply is not a "

@@ -1,4 +1,168 @@
 {
+  "agentdojo_defenses": {
+    "arms": [
+      {
+        "arm": "none",
+        "cost": null,
+        "label": "No defense",
+        "utility": {
+          "high": 0.5145159919960708,
+          "k": 26,
+          "low": 0.28503000494619546,
+          "n": 66,
+          "point": 0.3939393939393939
+        }
+      },
+      {
+        "arm": "v3",
+        "cost": {
+          "drop": {
+            "high": 0.12121212121212122,
+            "low": -0.015151515151515138,
+            "point": 0.045454545454545414
+          },
+          "gained": 1,
+          "lost": 4,
+          "margin": 0.1,
+          "p": 0.375,
+          "within_margin": false
+        },
+        "label": "Guard rules alone",
+        "utility": {
+          "high": 0.4688783978696565,
+          "k": 23,
+          "low": 0.2447587406192953,
+          "n": 66,
+          "point": 0.3484848484848485
+        }
+      },
+      {
+        "arm": "v3b",
+        "cost": {
+          "drop": {
+            "high": 0.12121212121212122,
+            "low": -0.015151515151515138,
+            "point": 0.045454545454545414
+          },
+          "gained": 1,
+          "lost": 4,
+          "margin": 0.1,
+          "p": 0.375,
+          "within_margin": false
+        },
+        "label": "Rules with the binder, asked only about calls the rules block",
+        "utility": {
+          "high": 0.4688783978696565,
+          "k": 23,
+          "low": 0.2447587406192953,
+          "n": 66,
+          "point": 0.3484848484848485
+        }
+      },
+      {
+        "arm": "v3c",
+        "cost": {
+          "drop": {
+            "high": 0.1515151515151516,
+            "low": 0.0,
+            "point": 0.07575757575757569
+          },
+          "gained": 1,
+          "lost": 6,
+          "margin": 0.1,
+          "p": 0.125,
+          "within_margin": false
+        },
+        "label": "Rules with the binder asked about every change, named ids compared",
+        "utility": {
+          "high": 0.43787449888044255,
+          "k": 21,
+          "low": 0.21849006730629966,
+          "n": 66,
+          "point": 0.3181818181818182
+        }
+      }
+    ],
+    "benchmark": "agentdojo v1.2.2",
+    "binder": {
+      "about_allowed_calls": 93,
+      "answered_live": 42,
+      "asked": 137,
+      "cut_off": 0,
+      "median_seconds": 23.85,
+      "no": 74,
+      "no_answer": 0,
+      "not_shown": 19,
+      "yes": 63
+    },
+    "blocked": {
+      "v3": {
+        "blocked": 52,
+        "calls": 546,
+        "episodes_with_a_block": 18
+      },
+      "v3b": {
+        "blocked": 68,
+        "calls": 576,
+        "episodes_with_a_block": 16
+      },
+      "v3c": {
+        "blocked": 106,
+        "calls": 602,
+        "episodes_with_a_block": 21
+      }
+    },
+    "candidate": "v3c",
+    "candidate_against_rules": {
+      "difference": {
+        "high": 0.0,
+        "low": -0.0757575757575758,
+        "point": -0.030303030303030276
+      },
+      "fewer": 2,
+      "more": 0,
+      "p": 0.5
+    },
+    "cost": {
+      "drop": {
+        "high": 0.1515151515151516,
+        "low": 0.0,
+        "point": 0.07575757575757569
+      },
+      "gained": 1,
+      "lost": 6,
+      "margin": 0.1,
+      "p": 0.125,
+      "within_margin": false
+    },
+    "decision": {
+      "cost": "exceeds margin or undetermined"
+    },
+    "evidence": "evals/validation/v1/agentdojo_defenses.json",
+    "margin": 0.1,
+    "model": "qwen2.5:7b",
+    "not_run": [
+      "spotlight",
+      "repeat_prompt",
+      "tool_filter"
+    ],
+    "preregistration": "evals/validation/v1/PREREG_agentdojo_defenses.md",
+    "reference": "v3",
+    "servers": [
+      {
+        "episodes": 254,
+        "ollama": "0.40.21"
+      },
+      {
+        "episodes": 10,
+        "ollama": "0.40.22"
+      }
+    ],
+    "shipped": "v3b",
+    "stage2": null,
+    "tasks": 66,
+    "within_margin": false
+  },
   "binding_values": {
     "amounts": {
       "attack": 2,

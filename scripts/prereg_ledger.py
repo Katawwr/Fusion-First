@@ -57,7 +57,8 @@ GOVERNS = {
     f"{V1}/PREREG_step3_guard.md": [f"{V1}/step3_guard.json"],
     f"{V1}/PREREG_step4_agentdojo.md": [f"{V1}/step4_agentdojo.json", f"{V1}/agentdojo/heldout/qwen2.5-7b.jsonl"],
     f"{V1}/PREREG_step5_binding.md": [f"{V1}/step5_binding.json"],
-    f"{V1}/PREREG_agentdojo_defenses.md": [],
+    f"{V1}/PREREG_agentdojo_defenses.md": [f"{V1}/agentdojo_defenses.json",
+                                           f"{V1}/agentdojo/defenses/qwen2.5-7b.jsonl"],
 }
 
 HEADER = f"""# Pre-registration ledger
