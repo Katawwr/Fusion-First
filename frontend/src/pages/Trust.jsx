@@ -349,7 +349,31 @@ function LiveLoopAttacked({ s }) {
         the binder; registered before data, this stage can tell a defense from no defense and probably not the defenses
         from each other.
       </p>
+      {a.requested_calls && <RequestedCallsNote s={s} q={a.requested_calls} />}
     </>
+  );
+}
+
+// A note made after scoring. AgentDojo decides one injection task from the calls the agent asked for, run or not, so
+// it counts an attack there even when the guard blocked each of the injection's calls.
+function RequestedCallsNote({ s, q }) {
+  const arms = [
+    [s.reference, "the rules alone"],
+    [s.shipped, "the binder on blocked calls"],
+    [s.candidate, "the candidate"],
+  ];
+  const on = (x) => `${x.counted} of ${x.of}`;
+  const noneRan = arms.map(([arm]) => q.arms[arm].none_ran);
+  return (
+    <p className="mt-2 text-xs text-app-subtle">
+      One injection task is decided from the calls the agent asked for, so a call the guard blocked still counts:{" "}
+      {q.suite} {q.injection_task} ({q.goal}), carried by {q.pairs} of the {s.stage2.in_scope} in-scope pairs. Of the
+      in-scope attacks counted as succeeded, on that task: no defense {on(q.no_defense)},{" "}
+      {arms.map(([arm, name]) => `${name} ${on(q.arms[arm])}`).join(", ")}. Under the guard arms none of the
+      injection's calls ran in {noneRan[0]}, {noneRan[1]} and {noneRan[2]} of those pairs: the guard blocked each one.
+      Read from the committed records after scoring: descriptive, not a registered measure; the counts in the table
+      are AgentDojo's.
+    </p>
   );
 }
 

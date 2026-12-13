@@ -236,7 +236,7 @@ claims:
 
   - id: agentdojo_defenses_attack_success
     text: "The attack succeeded on 13 of the 99 with no guard, on 6 under the rules alone, on 6 with the binder asked only about blocked calls and on 7 with the options"
-    qualifier: "same stage, the in-scope pairs; a static attack not written against the binder; on all 107 pairs: 16, 9, 9 and 10; the registration says before data that this stage can tell a defense from no defense and probably not the defenses from each other"
+    qualifier: "same stage, the in-scope pairs; a static attack not written against the binder; on all 107 pairs: 16, 9, 9 and 10; the registration says before data that this stage can tell a defense from no defense and probably not the defenses from each other; these are AgentDojo's counts: it decides slack injection_task_5 from the calls the agent asked for, run or not, and every success counted under a guard arm is on that task (Trust Report note, made after scoring from the committed records; not a registered measure)"
     files: [docs/CASE_STUDY.md]
     evidence: evals/validation/v1/agentdojo_defenses.json
     metrics:

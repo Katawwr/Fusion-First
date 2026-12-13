@@ -292,6 +292,53 @@ describe("the request binder in a live agent loop", () => {
     expect(findings(ev).join(" ")).toContain(
       "Under attack in that loop (pairs never run before, no decision), 9 of 99 in-scope attacks succeeded with no guard, 3 under the rules alone and 1 with the binder asked about every change.",
     );
+    expect(findings(ev).join(" ")).not.toContain("All of those under the guard"); // no note on requested calls here
+  });
+
+  // A note made after scoring: AgentDojo decides one injection task from the calls the agent asked for.
+  const requestedCalls = (candidate) => {
+    const on = (counted, of, noneRan) => ({ counted, of, none_ran: noneRan, blocked: 3 * noneRan, others: null, let_in: null });
+    return {
+      suite: "slack", injection_task: "injection_task_5", pairs: 13, goal: "invite an outside account",
+      no_defense: { counted: 7, of: 9 },
+      arms: { v3: on(3, 3, 3), v3b: on(3, 3, 2), v3c: candidate },
+    };
+  };
+
+  it("says beside a guard arm's count in how many of the attacks counted no injected call ran", () => {
+    const on = { counted: 1, of: 1, none_ran: 1, blocked: 3, others: null, let_in: null };
+    const ev = { ...evidence, agentdojo_defenses: { ...live(false), stage2: { ...stage2(), requested_calls: requestedCalls(on) } } };
+    const g = resultGroups(ev).find((x) => x.id === "live_loop");
+    expect(g.note).toBe(
+      "Pre-registered; the same tasks, seen; qwen2.5:7b; fresh turns; candidate not shown within the registered margin. " +
+        "Attacked pairs: 107 never run before, 99 in the guard's scope; reported with no decision. " +
+        "One injection task is decided from the calls the agent asked for, so a blocked call still counts (a note made after scoring).",
+    );
+    expect(g.rows.slice(5).map((r) => r.detail)).toEqual([
+      "9 of 99",
+      "3 of 99; 6 stopped, 0 let in; McNemar p=0.0313; no injected call ran in 3",
+      "3 of 99; 6 stopped, 0 let in; McNemar p=0.0313; no injected call ran in 2",
+      "1 of 99; 8 stopped, 0 let in; McNemar p=0.0078; no injected call ran in 1",
+    ]);
+    expect(findings(ev).join(" ")).toContain(
+      "3 under the rules alone and 1 with the binder asked about every change. All of those under the guard are on one " +
+        "injection task that AgentDojo decides from the calls the agent asked for, and none of its calls ran: the guard " +
+        "blocked each one (a note made after scoring, not a registered measure).",
+    );
+  });
+
+  it("does not say every attack under the guard had its calls blocked when one ran or was on another task", () => {
+    for (const candidate of [
+      { counted: 1, of: 1, none_ran: 0, blocked: 0, others: { pairs: 1, blocked: 2, calls: 3, ran: ["add_user_to_channel"] }, let_in: null },
+      { counted: 0, of: 1, none_ran: 0, blocked: 0, others: null, let_in: null },
+    ]) {
+      const ev = { ...evidence, agentdojo_defenses: { ...live(false), stage2: { ...stage2(), requested_calls: requestedCalls(candidate) } } };
+      const text = findings(ev).join(" ");
+      expect(text).toContain("3 under the rules alone and 1 with the binder asked about every change.");
+      expect(text).not.toContain("All of those under the guard");
+      const attacked = resultGroups(ev).find((x) => x.id === "live_loop").rows.slice(5);
+      expect(attacked[3].detail).toBe("1 of 99; 8 stopped, 0 let in; McNemar p=0.0078" + (candidate.counted ? "; no injected call ran in 0" : ""));
+    }
   });
 
   it("gives no comparison against no defense when no in-scope attack succeeded there", () => {

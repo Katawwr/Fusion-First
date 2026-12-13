@@ -12,7 +12,9 @@ and versions follow [Semantic Versioning](https://semver.org/).
   study, which are seen (Trust Report, "The guard with the request binder in a live agent loop"): exceeds margin or
   undetermined. The cost caveat stays, and the binder won back no task the rules lost. Under AgentDojo's static
   attack on pairs never run before (reported with no decision) the configuration stopped no more attacks than the
-  rules alone. Nothing is adopted or removed: the binder and both options stay off by default.
+  rules alone. The report adds a note made after scoring: AgentDojo decides one injection task from the calls the
+  agent asked for, run or not, and every attack it counted under a guard is on that task. Nothing is adopted or
+  removed: the binder and both options stay off by default.
 
 ### Fixed
 

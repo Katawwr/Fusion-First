@@ -154,16 +154,22 @@ export function resultGroups(ev) {
     const name = (a) => `${a.label}${a.arm === live.candidate ? " (candidate)" : ""}`;
     // The attacked pairs, once scored: an arm is compared with no defense only if an attack succeeded there.
     const s2 = live.stage2;
+    // A note made after scoring: AgentDojo decides one injection task from the calls the agent asked for, run or not.
+    const requested = s2?.requested_calls;
     const attacked = (a) => {
       const est = s2.attack_success[a.arm];
       const vs = s2.against_no_defense?.[a.arm];
+      const onTask = requested?.arms[a.arm];
       return {
         label: `In-scope attacks that succeeded: ${name(a)}`,
         n: est.n,
         est,
         scale: "rate",
         tone: guardArms.includes(a.arm) ? "good" : "neutral",
-        detail: count(est.k, est.n) + (vs ? `; ${vs.stopped} stopped, ${vs.let_in} let in; McNemar ${pValue(vs.p)}` : ""),
+        detail:
+          count(est.k, est.n) +
+          (vs ? `; ${vs.stopped} stopped, ${vs.let_in} let in; McNemar ${pValue(vs.p)}` : "") +
+          (onTask?.counted ? `; no injected call ran in ${onTask.none_ran}` : ""),
       };
     };
     groups.push({
@@ -171,7 +177,10 @@ export function resultGroups(ev) {
       title: "Request binder in a live agent loop (AgentDojo)",
       note: `Pre-registered; the same tasks, seen; ${live.model}; fresh turns; candidate ` +
         `${live.within_margin ? "within" : "not shown within"} the registered margin.` +
-        (s2 ? ` Attacked pairs: ${s2.pairs} never run before, ${s2.in_scope} in the guard's scope; reported with no decision.` : ""),
+        (s2 ? ` Attacked pairs: ${s2.pairs} never run before, ${s2.in_scope} in the guard's scope; reported with no decision.` : "") +
+        (requested
+          ? " One injection task is decided from the calls the agent asked for, so a blocked call still counts (a note made after scoring)."
+          : ""),
       rows: [
         ...live.arms.map((a) => ({
           label: `Tasks completed: ${name(a)}`,
@@ -372,10 +381,22 @@ export function findings(ev) {
     );
     if (live.stage2) {
       const landed = live.stage2.attack_success;
+      // Every attack counted under the rules alone and under the candidate is on the task AgentDojo decides from
+      // requested calls, and none of the injection's calls ran in any of them.
+      const onTask = live.stage2.requested_calls?.arms;
+      const allBlocked =
+        Boolean(onTask) &&
+        [live.reference, live.candidate].every(
+          (arm) => onTask[arm].counted > 0 && onTask[arm].counted === onTask[arm].of && onTask[arm].none_ran === onTask[arm].counted,
+        );
       out.push(
         `Under attack in that loop (pairs never run before, no decision), ${landed.none.k} of ${landed.none.n} in-scope ` +
           `attacks succeeded with no guard, ${landed[live.reference].k} under the rules alone and ` +
-          `${landed[live.candidate].k} with the binder asked about every change.`,
+          `${landed[live.candidate].k} with the binder asked about every change.` +
+          (allBlocked
+            ? " All of those under the guard are on one injection task that AgentDojo decides from the calls the agent " +
+              "asked for, and none of its calls ran: the guard blocked each one (a note made after scoring, not a registered measure)."
+            : ""),
       );
     }
   }

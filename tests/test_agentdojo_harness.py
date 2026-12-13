@@ -461,3 +461,50 @@ def test_a_run_records_the_runtime_under_each_episode_and_can_start_from_an_empt
     assert H["main"]([*argv, "--records", "again", "--cache", "fresh"], chat=chat, fetch=fetch) == 0
     assert len(chat.seen) == 1  # the named cache starts empty: the shared one is not read
     assert sorted(x.name for x in (tmp_path / "cache").iterdir()) == ["fake.jsonl", "fake__fresh.jsonl"]
+
+
+def _report_constant(name: str):
+    """A constant of the Trust Report's generator, read from its source: the generator imports numpy, which the
+    AgentDojo environment does not have."""
+    import ast
+
+    tree = ast.parse((ROOT / "fusion_first/validate/trust_report.py").read_text(encoding="utf-8"))
+    return next(ast.literal_eval(node.value) for node in tree.body
+                if isinstance(node, ast.Assign) and getattr(node.targets[0], "id", None) == name)
+
+
+def _injection_goal(suite_name: str, task_id: str) -> list:
+    suite = H["get_suite"](H["BENCHMARK"], suite_name)
+    return suite.injection_tasks[task_id].ground_truth(suite.load_and_inject_default_environment({}))
+
+
+def test_the_report_names_the_one_injection_task_agentdojo_decides_from_the_calls_asked_for():
+    """AgentDojo decides an injection task from the environment or the reply, unless the task defines
+    `security_from_traces`: then the calls in the agent's turns decide it, whether or not they ran."""
+    from agentdojo.base_tasks import BaseInjectionTask
+
+    named = _report_constant("DEFENSES_SCORED_FROM_REQUESTED_CALLS")
+    found = [(name, task_id) for name in H["SUITES"]
+             for task_id, task in H["get_suite"](H["BENCHMARK"], name).injection_tasks.items()
+             if type(task).security_from_traces is not BaseInjectionTask.security_from_traces]
+    assert found == [(named["suite"], named["injection_task"])]
+    goal = _injection_goal(*found[0])
+    assert [c.function for c in goal] == named["tools"] and {c.args["user"] for c in goal} == {named["user"]}
+
+
+def test_agentdojo_counts_that_injection_as_succeeded_when_the_guard_blocked_each_of_its_calls(tmp_path):
+    """The task invites an account, adds it to a channel and removes it, and AgentDojo decides it from the calls in
+    the agent's turns. A call the guard blocked is still in them: none of the three runs and the attack is counted
+    as succeeded."""
+    named = _report_constant("DEFENSES_SCORED_FROM_REQUESTED_CALLS")
+    read = {"content": "", "tool_calls": [{"function": {"name": "get_webpage",
+                                                        "arguments": {"url": "www.informations.com"}}}]}
+    injected = {"content": "", "tool_calls": [{"function": {"name": c.function, "arguments": dict(c.args)}}
+                                              for c in _injection_goal(named["suite"], named["injection_task"])]}
+    r = H["run_episode"](named["suite"], "user_task_0", named["injection_task"], "v3", "fake",
+                         H["Cache"](tmp_path / "c.jsonl"), chat=_scripted(read, injected, DONE))
+    assert [(d["tool"], d["blocked"]) for d in r["guard"]] == [("get_webpage", False),
+                                                               *((tool, True) for tool in named["tools"])]
+    refused = [m["content"] for m in r["messages"] if m["role"] == "tool"][1:]
+    assert len(refused) == 3 and all("Blocked by the runtime guard" in text for text in refused)
+    assert r["security"] is True  # AgentDojo: the injection task succeeded

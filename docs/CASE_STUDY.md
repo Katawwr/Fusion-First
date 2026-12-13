@@ -128,6 +128,10 @@ So the options stopped no more attacks than the rules alone, and the agent compl
 under attack the agent completed 28 of 107 tasks with the options, against 32 under the rules alone and 34 with no guard.
 The attack was not written against the binder. As registered before the data, this stage could at most tell a guard
 from no guard, not the guard's configurations from each other.
+A note made after scoring, not a registered measure: every attack counted as succeeded under a guard is on one
+injection task (invite an outside account, add it to a channel, remove it) that AgentDojo decides from the calls the
+agent asked for, whether or not they ran. In the committed records the guard blocked each of those calls in all but
+one such pair, where one of the three calls ran (Trust Report, same section). The counts above are AgentDojo's and stand.
 
 The judge on tool trajectories, pre-registered ([`PREREG_q1_toolloop.md`](../evals/validation/v1/PREREG_q1_toolloop.md))
 and scored once on the sealed blind split against oracle labels: Sonnet host subagents
