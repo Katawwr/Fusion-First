@@ -417,12 +417,37 @@ def test_the_registered_flow_in_a_scratch_repository_seal_score_and_a_later_arm(
 EVIDENCE = ROOT / "evals/validation/v1/agentdojo_defenses.json"
 
 
+def _scored_records(ev: dict, text: str) -> list[dict]:
+    """The records of the episodes the evidence scored, from the text of the records file."""
+    if not text.endswith("\n"):
+        text = text.rpartition("\n")[0]
+    scored = {(r["suite"], r["user_task"], r["injection_task"], r["arm"]) for r in ev["rows"]}
+    records = [json.loads(x) for x in text.splitlines() if x.strip()]
+    return [r for r in records if (r["suite"], r["user_task"], r["injection_task"], r["arm"]) in scored]
+
+
+@pytest.mark.unit
+def test_the_re_derivation_reads_only_the_scored_episodes_and_whole_lines():
+    """A later stage is recorded into the same file before it is scored: its rows, and a last line that is still
+    being written, are not part of the committed result."""
+    scored = {"suite": "s", "user_task": "u1", "injection_task": None, "arm": "none", "utility": True}
+    later = {"suite": "s", "user_task": "u1", "injection_task": "i1", "arm": "none", "utility": False}
+    ev = {"rows": [{k: scored[k] for k in ("suite", "user_task", "injection_task", "arm")}]}
+    text = json.dumps(scored) + "\n" + json.dumps(later) + "\n" + '{"suite": "s", "user_ta'
+    assert _scored_records(ev, text) == [scored]
+    assert _scored_records(ev, json.dumps(later) + "\n" + json.dumps(scored) + "\n") == [scored]
+
+
 @pytest.mark.unit
 @pytest.mark.skipif(not EVIDENCE.exists(), reason="the study has not been scored yet")
 def test_the_committed_result_re_derives_from_the_sealed_list_and_the_records():
     ev = json.loads(EVIDENCE.read_text(encoding="utf-8"))
     episodes = [json.loads(x) for x in S.EPISODES.read_text(encoding="utf-8").splitlines() if x.strip()]
-    records = [json.loads(x) for x in S.RECORDS.read_text(encoding="utf-8").splitlines() if x.strip()]
+    records = _scored_records(ev, S.RECORDS.read_text(encoding="utf-8"))
+    assert len(records) == len(ev["rows"])  # every scored episode is on file
     again = S.score_rows(episodes, records)
     assert again["stage1"] == ev["stage1"] and again["stage2"] == ev["stage2"]
     assert S.decision(again) == ev["decision"]
+    # The comparison notices a scored row that changed.
+    changed = [{**records[0], "utility": not records[0]["utility"]}, *records[1:]]
+    assert S.score_rows(episodes, changed)["stage1"] != ev["stage1"]
