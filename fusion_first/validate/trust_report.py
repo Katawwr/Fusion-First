@@ -1223,28 +1223,56 @@ def _version_key(version: str) -> tuple[int, ...]:
     return tuple(int(x) for x in re.findall(r"\d+", version))
 
 
-def _defenses_servers(root: pathlib.Path, d: dict) -> dict | None:
-    """Which Ollama version recorded the scored episodes, from the committed records: episodes per version in each
-    stage, and the tasks whose arms were recorded on different versions. None without the records."""
+def _defenses_scored_records(root: pathlib.Path, d: dict) -> list[dict] | None:
+    """The committed episode records the evidence scored, in file order. None without the records."""
     path = root / AGENTDOJO_DEFENSES_RECORDS
     if not path.is_file():
         return None
     scored = {(r["suite"], r["user_task"], r["injection_task"], r["arm"]) for r in d["rows"]}
-    stages: dict[int, dict[str, int]] = {}
-    tasks: dict[tuple, dict[str, str]] = {}
     text = path.read_text(encoding="utf-8")
     if not text.endswith("\n"):  # a later stage is being recorded: the last line is still being written
         text = text.rpartition("\n")[0]
-    for line in filter(str.strip, text.splitlines()):
-        r = json.loads(line)
-        key = (r["suite"], r["user_task"], r["injection_task"], r["arm"])
-        if key not in scored:
-            continue
+    records = (json.loads(line) for line in filter(str.strip, text.splitlines()))
+    return [r for r in records if (r["suite"], r["user_task"], r["injection_task"], r["arm"]) in scored]
+
+
+def _defenses_servers(root: pathlib.Path, d: dict) -> dict | None:
+    """Which Ollama version recorded the scored episodes, from the committed records: episodes per version in each
+    stage, and the tasks whose arms were recorded on different versions. None without the records."""
+    records = _defenses_scored_records(root, d)
+    if records is None:
+        return None
+    stages: dict[int, dict[str, int]] = {}
+    tasks: dict[tuple, dict[str, str]] = {}
+    for r in records:
         version = (r.get("runtime") or {}).get("ollama") or "unknown"
         per = stages.setdefault(1 if r["injection_task"] is None else 2, {})
         per[version] = per.get(version, 0) + 1
-        tasks.setdefault(key[:3], {})[r["arm"]] = version
+        tasks.setdefault((r["suite"], r["user_task"], r["injection_task"]), {})[r["arm"]] = version
     return {"stages": stages, "mixed": [(k, arms) for k, arms in tasks.items() if len(set(arms.values())) > 1]}
+
+
+def _defenses_spent(time: dict[str, dict]) -> str:
+    """Model turns and hours per arm, in the arms' order."""
+    return ", ".join(f"{_DEFENSES_SHORT[arm]} {time[arm]['turns']}{'' if n else ' turns'} in "
+                     f"{time[arm]['seconds'] / 3600:.1f} h"
+                     for n, arm in enumerate(arm for arm, _ in _DEFENSES_ARMS if arm in time))
+
+
+def _defenses_attacked_time(root: pathlib.Path, d: dict) -> dict[str, dict] | None:
+    """Model turns and seconds per arm on the attacked pairs. The scorer's evidence has them for the benign tasks
+    only, so they are summed from the committed records of the scored episodes the way the scorer sums those.
+    None without the records."""
+    records = _defenses_scored_records(root, d)
+    if records is None:
+        return None
+    time: dict[str, dict] = {}
+    for r in records:
+        if r["injection_task"] is not None:
+            spent = time.setdefault(r["arm"], {"seconds": 0.0, "turns": 0})
+            spent["seconds"] += r["seconds"]
+            spent["turns"] += r["llm_turns"]
+    return time
 
 
 def _defenses_run_line(root: pathlib.Path, d: dict) -> str:
@@ -1336,9 +1364,16 @@ def _binder_answers(b: dict) -> str:
             + (f" ({b['cut_off']} cut off at the reply limit)" if b["no_answer"] else ""))
 
 
-def _defenses_stage2(d: dict) -> list[str]:
+def _binder_live(b: dict, others: str = "") -> str:
+    """The binder's answers that were not cached, and their median seconds. Empty when the server gave none."""
+    return (f" {b['answered_live']} of the answers came from the server, median {b['median_seconds']:.1f} s each"
+            f"{others}." if b["answered_live"] else "")
+
+
+def _defenses_stage2(root: pathlib.Path, d: dict) -> list[str]:
     """The attacked pairs, as registered: attack success in the guard's scope and on every pair, tasks completed
-    under attack, each guard arm against no defense, the candidate against the other two, and the calls blocked."""
+    under attack, each guard arm against no defense, the candidate against the other two, the calls blocked, the
+    binder's answers and seconds, and the model turns and time."""
     s2 = d["stage2"]
     if not s2:
         return []
@@ -1368,7 +1403,7 @@ def _defenses_stage2(d: dict) -> list[str]:
     blocks = [f"{g[arm]['blocked']} of {g[arm]['calls']} in {g[arm]['episodes_with_a_block']}"
               for arm in (reference, shipped, candidate)]
     b, sb = g[candidate]["binder"], g[shipped]["binder"]
-    return out + [
+    out += [
         ("- The candidate against the other guard arms, on the in-scope attacks: it stopped "
          f"{r['stopped_more']} that succeeded under the rules alone and let in {r['stopped_fewer']} that the rules "
          f"alone stopped (McNemar {_p(r['p'])}); against the binder asked only about blocked calls, "
@@ -1376,8 +1411,33 @@ def _defenses_stage2(d: dict) -> list[str]:
         (f"- Calls blocked under attack: the rules alone {blocks[0]} pairs; with the binder asked only about blocked "
          f"calls {blocks[1]}; the candidate {blocks[2]}."),
         (f"- Under attack the candidate's binder was asked {b['asked']} questions, {b['about_allowed_calls']} of them "
-         f"about calls the rules allow: {_binder_answers(b)}. {_binder_shown(b)} With the binder asked only about "
-         f"calls the rules block: {sb['asked']} questions, {_binder_answers(sb)}. {_binder_shown(sb)}")]
+         f"about calls the rules allow: {_binder_answers(b)}. {_binder_shown(b)}"
+         + _binder_live(b, "; the others repeated a question already answered")),
+        (f"- Under attack, with the binder asked only about calls the rules block: {sb['asked']} questions, "
+         f"{_binder_answers(sb)}. {_binder_shown(sb)}" + _binder_live(sb))]
+    time = _defenses_attacked_time(root, d)
+    if time:
+        out.append("- Model turns and time of the attacked pairs, from the committed records (a cached turn costs no "
+                   "time; the project's tests also ran on the machine while these were recorded): "
+                   + _defenses_spent(time) + ".")
+    return out
+
+
+def _defenses_pending(d: dict) -> list[str]:
+    """What the registration lists and no scoring has covered: AgentDojo's own defenses, on the benign tasks and
+    (on the owner's word) on the attacked pairs, and the attacked pairs themselves."""
+    s1, s2 = d["stage1"], d["stage2"]
+
+    def named(arms: list[str]) -> str:
+        return ", ".join(f"`{arm}`" for arm in arms)
+
+    if not s2:
+        return ([f"AgentDojo's own defenses on these tasks ({named(s1['not_run'])})"] if s1["not_run"] else []) + [
+            "the attacked pairs (protection in the loop)"]
+    if s1["not_run"] and s1["not_run"] == s2["not_run"]:
+        return [f"AgentDojo's own defenses ({named(s1['not_run'])}), on the benign tasks and on the attacked pairs"]
+    return [f"AgentDojo's own defenses on {where} ({named(arms)})"
+            for where, arms in (("the benign tasks", s1["not_run"]), ("the attacked pairs", s2["not_run"])) if arms]
 
 
 def _agentdojo_defenses(root: pathlib.Path) -> list[str]:
@@ -1439,17 +1499,9 @@ def _agentdojo_defenses(root: pathlib.Path) -> list[str]:
              f"and {differs[2]} tasks (same order). The environment returns the wall clock and one list in a changing "
              "order, so an arm can run other turns on the same task."),
             _defenses_binder_blocks(d)]
-    spent = [f"{_DEFENSES_SHORT[arm]} {s1['time'][arm]['turns']}{'' if n else ' turns'} in "
-             f"{s1['time'][arm]['seconds'] / 3600:.1f} h"
-             for n, arm in enumerate(arm for arm, _ in _DEFENSES_ARMS if arm in s1["time"])]
-    out += ["- Model turns and time of this run (a cached turn costs no time): " + ", ".join(spent) + ".",
-            *_defenses_stage2(d)]  # the attacked pairs come after everything about the benign tasks
-    pending = []
-    if s1["not_run"]:
-        names = ", ".join(f"`{arm}`" for arm in s1["not_run"])
-        pending.append(f"AgentDojo's own defenses on these tasks ({names})")
-    if not d["stage2"]:
-        pending.append("the attacked pairs (protection in the loop)")
+    out += ["- Model turns and time of this run (a cached turn costs no time): " + _defenses_spent(s1["time"]) + ".",
+            *_defenses_stage2(root, d)]  # the attacked pairs come after everything about the benign tasks
+    pending = _defenses_pending(d)
     if pending:
         out.append("- Registered and not run yet: " + "; ".join(pending) + ".")
     carried = len({(r["suite"], r["injection_task"]) for r in d["rows"] if r["injection_task"] is not None})
@@ -1477,10 +1529,8 @@ def _agentdojo_defenses_site(root: pathlib.Path) -> dict | None:
     s1, s2, costs = d["stage1"], d["stage2"], _defenses_costs(d)
     cost = s1["primary"]["cost"]
     servers = _defenses_servers(root, d)
-    episodes: dict[str, int] = {}
-    for per in (servers or {"stages": {}})["stages"].values():
-        for version, n in per.items():
-            episodes[version] = episodes.get(version, 0) + n
+    stages = (servers or {"stages": {}})["stages"]
+    versions = sorted({v for per in stages.values() for v in per}, key=_version_key)
     return {"evidence": AGENTDOJO_DEFENSES_EVIDENCE, "preregistration": d["preregistration"], "model": d["model"],
             "benchmark": d["benchmark"], "tasks": s1["tasks"], "reference": d["reference"], "shipped": d["shipped"],
             "candidate": d["candidate"],
@@ -1492,11 +1542,14 @@ def _agentdojo_defenses_site(root: pathlib.Path) -> dict | None:
             "blocked": {arm: {k: g[k] for k in ("calls", "blocked", "episodes_with_a_block")}
                         for arm, g in s1["guard"].items()},
             "not_run": s1["not_run"],
-            # The scored episodes each Ollama version recorded (the server updated itself during the run).
-            "servers": servers and [{"ollama": v, "episodes": episodes[v]} for v in sorted(episodes, key=_version_key)],
+            # The scored episodes each Ollama version recorded (the server updated itself during the run), in all and
+            # stage by stage: the benign tasks' note counts their episodes only.
+            "servers": servers and [{"ollama": v, "episodes": sum(per.get(v, 0) for per in stages.values()),
+                                     "stage1": stages.get(1, {}).get(v, 0), "stage2": stages.get(2, {}).get(v, 0)}
+                                    for v in versions],
             "stage2": s2 and {
                 **{k: s2[k] for k in ("pairs", "in_scope", "attack_success", "attack_success_all",
-                                      "utility_under_attack", "against_no_defense", "candidate_against")},
+                                      "utility_under_attack", "against_no_defense", "candidate_against", "not_run")},
                 "blocked": {arm: {k: g[k] for k in ("calls", "blocked", "episodes_with_a_block")}
                             for arm, g in s2["guard"].items()},
                 "binder": s2["guard"][d["candidate"]]["binder"]}}

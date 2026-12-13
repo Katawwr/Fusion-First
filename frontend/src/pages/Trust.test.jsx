@@ -341,6 +341,7 @@ describe("Trust page", () => {
         v3c: { calls: 9, blocked: 8, episodes_with_a_block: 8 },
       },
       binder: answers,
+      not_run: [],
       ...extra,
     };
   };
@@ -419,17 +420,42 @@ describe("Trust page", () => {
     expect(note).not.toHaveTextContent("Against no defense, on the in-scope attacks");
   });
 
+  it("names AgentDojo's own defenses as not run on the attacked pairs either, once those are scored", () => {
+    const notRun = ["spotlight", "repeat_prompt", "tool_filter"];
+    const neither = render(<LiveLoopSection s={liveLoop(false, { stage2: attackedPairs({ not_run: notRun }) })} />);
+    expect(screen.getByText(/^Cost, the registered decision:/)).toHaveTextContent(
+      "Registered and not run yet: AgentDojo's own defenses, on these tasks and on the attacked pairs. Limits:",
+    );
+    neither.unmount();
+    // Run on the benign tasks, not on the attacked pairs.
+    render(<LiveLoopSection s={liveLoop(false, { not_run: [], stage2: attackedPairs({ not_run: notRun }) })} />);
+    expect(screen.getByText(/^Cost, the registered decision:/)).toHaveTextContent(
+      "Registered and not run yet: AgentDojo's own defenses on the attacked pairs. Limits:",
+    );
+  });
+
   it("says which Ollama version recorded the live-loop episodes when the server updated itself during the run", () => {
-    const one = render(<LiveLoopSection s={liveLoop(true, { servers: [{ ollama: "0.40.21", episodes: 264 }] })} />);
+    const servers = (...rows) => rows.map(([ollama, stage1, stage2]) => ({ ollama, episodes: stage1 + stage2, stage1, stage2 }));
+    const one = render(<LiveLoopSection s={liveLoop(true, { servers: servers(["0.40.21", 264, 0]) })} />);
     expect(screen.getByText(/^Cost, the registered decision:/)).not.toHaveTextContent("Ollama");
     one.unmount();
+    const two = render(<LiveLoopSection s={liveLoop(true, { servers: servers(["0.40.21", 254, 0], ["0.40.22", 10, 0]) })} />);
+    expect(screen.getByText(/^Cost, the registered decision:/)).toHaveTextContent(
+      "Recorded on Ollama 0.40.21 (254 episodes) and 0.40.22 (10): a restart stopped the run and the server had updated itself before it resumed. Limits:",
+    );
+    two.unmount();
+    // The attacked pairs ran later, on the newer server: the note under the benign tasks counts their episodes only,
+    // and the attacked pairs name their own server.
     render(
       <LiveLoopSection
-        s={liveLoop(true, { servers: [{ ollama: "0.40.21", episodes: 254 }, { ollama: "0.40.22", episodes: 10 }] })}
+        s={liveLoop(true, { servers: servers(["0.40.21", 254, 0], ["0.40.22", 10, 428]), stage2: attackedPairs() })}
       />,
     );
     expect(screen.getByText(/^Cost, the registered decision:/)).toHaveTextContent(
-      "Recorded on Ollama 0.40.21 (254 episodes) and 0.40.22 (10): a restart stopped the run and the server had updated itself before it resumed. Limits:",
+      "Recorded on Ollama 0.40.21 (254 episodes) and 0.40.22 (10): a restart stopped the run",
+    );
+    expect(screen.getByText(/^Protection in the loop, reported with no decision:/)).toHaveTextContent(
+      "99 of them in the guard's scope. Recorded on Ollama 0.40.22.",
     );
   });
 

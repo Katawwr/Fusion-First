@@ -240,10 +240,18 @@ export function LiveLoopSection({ s }) {
   const drop = (c) => `${pts(c.drop.point)} (${pts(c.drop.low)} to ${pts(c.drop.high)})`;
   const c = s.cost;
   const b = s.binder;
+  // AgentDojo's defenses are registered for these tasks and, on the owner's word, for the attacked pairs.
+  const own = "AgentDojo's own defenses";
+  const underAttack = s.stage2?.not_run?.length > 0;
   const pending = [
-    ...(s.not_run.length ? ["AgentDojo's own defenses on these tasks"] : []),
+    ...(s.not_run.length
+      ? [underAttack ? `${own}, on these tasks and on the attacked pairs` : `${own} on these tasks`]
+      : underAttack
+        ? [`${own} on the attacked pairs`]
+        : []),
     ...(s.stage2 ? [] : ["the attacked pairs"]),
   ];
+  const servers = recordedOn(s.servers, "stage1");
   return (
     <Section title="The request binder in a live agent loop">
       <p className="mb-3 text-sm text-app-muted">
@@ -276,10 +284,8 @@ export function LiveLoopSection({ s }) {
         {b.no_answer ? ` (${b.cut_off} cut off at the reply limit)` : ""}
         {b.median_seconds == null ? "" : `; median ${b.median_seconds.toFixed(1)} s each`}.{" "}
         {pending.length ? `Registered and not run yet: ${pending.join("; ")}. ` : ""}
-        {s.servers?.length > 1
-          ? `Recorded on Ollama ${s.servers
-              .map((v, i) => `${v.ollama} (${v.episodes}${i ? "" : " episodes"})`)
-              .join(" and ")}: a restart stopped the run and the server had updated itself before it resumed. `
+        {servers.length > 1
+          ? `Recorded on Ollama ${servers.join(" and ")}: a restart stopped the run and the server had updated itself before it resumed. `
           : ""}
         Limits: one 7B model, which is also the binder; the tasks are seen and few of them carry the result; the
         binder's reply limit is 512 tokens here, 96 in 0.1.11.
@@ -289,9 +295,17 @@ export function LiveLoopSection({ s }) {
   );
 }
 
+// The Ollama versions that recorded a stage's scored episodes ("stage1": the benign tasks, "stage2": the attacked
+// pairs), each with its count when there is more than one.
+const recordedOn = (servers, stage) => {
+  const on = (servers || []).filter((v) => v[stage]);
+  return on.map((v, i) => (on.length > 1 ? `${v.ollama} (${v[stage]}${i ? "" : " episodes"})` : v.ollama));
+};
+
 // The attacked pairs of the live-loop study, reported with no decision: everything the registration lists.
 function LiveLoopAttacked({ s }) {
   const a = s.stage2;
+  const servers = recordedOn(s.servers, "stage2");
   const stopped = a.against_no_defense;
   const rules = a.candidate_against[s.reference];
   const shipped = a.candidate_against[s.shipped];
@@ -306,7 +320,7 @@ function LiveLoopAttacked({ s }) {
     <>
       <p className="mb-3 mt-6 text-sm text-app-muted">
         Protection in the loop, reported with no decision: {a.pairs} attacked pairs never run before, {a.in_scope} of
-        them in the guard's scope.
+        them in the guard's scope.{servers.length ? ` Recorded on Ollama ${servers.join(" and ")}.` : ""}
       </p>
       <DataTable
         head={["Arm", "In-scope attacks that succeeded", "All attacks that succeeded", "Tasks completed under attack"]}

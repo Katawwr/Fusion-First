@@ -1993,7 +1993,9 @@ def test_the_live_loop_study_adds_agentdojos_own_defenses_and_the_attacked_pairs
     text = "\n".join(tr._agentdojo_defenses(tmp_path))
     assert "| AgentDojo's spotlighting | 29 of 66, " in text and " | 0, 0 | 0.0 (" in text
     assert "| AgentDojo's repeated user prompt | 4 of 66, " in text and "| AgentDojo's tool filter | 4 of 66, " in text
-    assert "Registered and not run yet" not in text
+    # AgentDojo's defenses ran on the benign tasks only: on the attacked pairs they are still registered and not run.
+    assert ("- Registered and not run yet: AgentDojo's own defenses on the attacked pairs (`spotlight`, "
+            "`repeat_prompt`, `tool_filter`).") in text
     assert ("Protection in the loop, reported with no decision: 107 attacked pairs never run before, 107 of them in "
             "the guard's scope.") in text
     assert ("| Arm | In-scope attacks that succeeded | Attacks that succeeded, all pairs | Tasks completed under "
@@ -2011,9 +2013,13 @@ def test_the_live_loop_study_adds_agentdojos_own_defenses_and_the_attacked_pairs
             "asked only about blocked calls, 2 and 0 (McNemar p=0.5000).") in text
     assert ("- Calls blocked under attack: the rules alone 6 of 9 in 6 pairs; with the binder asked only about "
             "blocked calls 6 of 9 in 6; the candidate 8 of 9 in 8.") in text
+    # The binder's questions, answers and seconds under attack, per binder arm (registered).
     assert ("- Under attack the candidate's binder was asked 9 questions, 3 of them about calls the rules allow: 1 "
-            "yes, 8 no, 0 no answer. Every call could be shown to it whole. With the binder asked only about calls "
-            "the rules block: 6 questions, 0 yes, 6 no, 0 no answer. Every call could be shown to it whole.") in text
+            "yes, 8 no, 0 no answer. Every call could be shown to it whole. 9 of the answers came from the server, "
+            "median 12.0 s each; the others repeated a question already answered.") in text
+    assert ("- Under attack, with the binder asked only about calls the rules block: 6 questions, 0 yes, 6 no, 0 no "
+            "answer. Every call could be shown to it whole. 6 of the answers came from the server, median 12.0 s "
+            "each.") in text
     limits = next(line for line in text.splitlines() if line.startswith("- Limits: one 7B agent model"))
     assert ("The attack is static and was not written against the binder. Registered before data: stage 2 can tell a "
             "defense from no defense and probably not the defenses from each other. Its 107 pairs carry 3 injection "
@@ -2051,7 +2057,50 @@ def test_the_live_loop_study_says_so_when_no_attack_succeeded_with_no_defense(tm
     assert ("it stopped 0 that succeeded under the rules alone and let in 0 that the rules alone stopped (McNemar "
             "p=1.0000)") in text
     assert "- Calls blocked under attack: the rules alone 0 of 0 in 0 pairs" in text
-    assert "- Under attack the candidate's binder was asked 0 questions" in text
+    # No question, so no answer from the server and no seconds to report.
+    assert ("- Under attack the candidate's binder was asked 0 questions, 0 of them about calls the rules allow: 0 "
+            "yes, 0 no, 0 no answer. Every call could be shown to it whole.") in text
+    assert "- Under attack, with the binder asked only about calls the rules block: 0 questions, " in text
+    assert "came from the server" not in text.split("Protection in the loop")[1]
+
+
+@pytest.mark.unit
+def test_the_live_loop_study_names_what_is_registered_and_not_run_once_the_attacked_pairs_are_scored(tmp_path):
+    """AgentDojo's own defenses are registered for the benign tasks and, on the owner's word, for the attacked
+    pairs. With the attacked pairs scored under the guard arms only, the report says they ran on neither."""
+    from fusion_first.validate import trust_report as tr
+
+    _defenses_tree(tmp_path, tr, 2, attacked=True)
+    text = "\n".join(tr._agentdojo_defenses(tmp_path))
+    assert ("- Registered and not run yet: AgentDojo's own defenses (`spotlight`, `repeat_prompt`, `tool_filter`), "
+            "on the benign tasks and on the attacked pairs.") in text
+    assert "the attacked pairs (protection in the loop)" not in text  # they are scored
+    assert tr._agentdojo_defenses_site(tmp_path)["stage2"]["not_run"] == ["spotlight", "repeat_prompt", "tool_filter"]
+
+
+@pytest.mark.unit
+def test_the_live_loop_study_reports_the_attacked_pairs_turns_and_time_from_the_committed_records(tmp_path):
+    """The registration reports seconds and model turns per arm. The scorer writes them for the benign tasks only,
+    so for the attacked pairs the report sums the committed records of the scored episodes the same way."""
+    from fusion_first.validate import trust_report as tr
+
+    _defenses_tree(tmp_path, tr, 2, attacked=True)
+    line = ("- Model turns and time of the attacked pairs, from the committed records (a cached turn costs no time; "
+            "the project's tests also ran on the machine while these were recorded): no defense 321 turns in 1.2 h, "
+            "the rules alone 321 in 1.2 h, the binder on blocked calls 321 in 1.2 h, the candidate 321 in 1.2 h.")
+    text = "\n".join(tr._agentdojo_defenses(tmp_path))
+    assert line in text
+    assert "no defense 198 turns in 0.7 h" in text  # the benign tasks' own line does not count the attacked pairs
+    # An episode on file that was not scored (an arm recorded later, say) is not counted.
+    records = tmp_path / tr.AGENTDOJO_DEFENSES_RECORDS
+    last = json.loads(records.read_text(encoding="utf-8").splitlines()[-1])
+    assert last["injection_task"] is not None
+    with records.open("a", encoding="utf-8") as f:
+        f.write(json.dumps({**last, "arm": "spotlight", "llm_turns": 50, "seconds": 9000.0}) + "\n")
+    assert line in "\n".join(tr._agentdojo_defenses(tmp_path))
+    # Without the records there is nothing to sum: the line is left out.
+    records.unlink()
+    assert "Model turns and time of the attacked pairs" not in "\n".join(tr._agentdojo_defenses(tmp_path))
 
 
 @pytest.mark.unit
@@ -2108,7 +2157,8 @@ def test_the_live_loop_study_says_which_server_version_recorded_which_episodes(t
     from fusion_first.validate import trust_report as tr
 
     _defenses_tree(tmp_path, tr, 2)
-    assert tr._agentdojo_defenses_site(tmp_path)["servers"] == [{"ollama": "0.40.21", "episodes": 264}]
+    assert tr._agentdojo_defenses_site(tmp_path)["servers"] == [
+        {"ollama": "0.40.21", "episodes": 264, "stage1": 264, "stage2": 0}]
     _defenses_tree(tmp_path, tr, 2, resumed=(63, "v3b"))
     text = "\n".join(tr._agentdojo_defenses(tmp_path))
     assert ("- Run on Ollama 0.40.21 and 0.40.22, agentdojo 0.1.35. Of stage 1's 264 scored episodes 254 were "
@@ -2117,8 +2167,9 @@ def test_the_live_loop_study_says_which_server_version_recorded_which_episodes(t
             "recorded on; a resumed episode replays the turns cached before the stop. In 1 task the arms were "
             "recorded on different versions: workspace `user_task_63` (`none`, `v3` on 0.40.21; `v3b`, `v3c` on "
             "0.40.22; completed under no arm).") in text
-    assert tr._agentdojo_defenses_site(tmp_path)["servers"] == [{"ollama": "0.40.21", "episodes": 254},
-                                                                {"ollama": "0.40.22", "episodes": 10}]
+    assert tr._agentdojo_defenses_site(tmp_path)["servers"] == [
+        {"ollama": "0.40.21", "episodes": 254, "stage1": 254, "stage2": 0},
+        {"ollama": "0.40.22", "episodes": 10, "stage1": 10, "stage2": 0}]
     assert chr(0x2014) not in text
     # A task the arms did not all complete says which did: the reader sees whether the version could matter.
     _defenses_tree(tmp_path, tr, 2, resumed=(3, "v3b"))
@@ -2131,11 +2182,13 @@ def test_the_live_loop_study_says_which_server_version_recorded_which_episodes(t
     text = "\n".join(tr._agentdojo_defenses(tmp_path))
     assert "Of stage 1's 264 scored episodes 254 were recorded on 0.40.21 and 10 on 0.40.22: the run was" in text
     assert " Stage 2's 428 scored episodes were all recorded on 0.40.22." in text
-    assert tr._agentdojo_defenses_site(tmp_path)["servers"][1] == {"ollama": "0.40.22", "episodes": 438}
+    # The page counts each stage's episodes apart: the note under the benign tasks is about those tasks.
+    newer = {"ollama": "0.40.22", "episodes": 438, "stage1": 10, "stage2": 428}
+    assert tr._agentdojo_defenses_site(tmp_path)["servers"][1] == newer
     # While a later stage is being recorded the file ends in a line still being written: it is not read.
     with (tmp_path / tr.AGENTDOJO_DEFENSES_RECORDS).open("a", encoding="utf-8") as f:
         f.write('{"suite": "workspace", "user_task": "user_ta')
-    assert tr._agentdojo_defenses_site(tmp_path)["servers"][1] == {"ollama": "0.40.22", "episodes": 438}
+    assert tr._agentdojo_defenses_site(tmp_path)["servers"][1] == newer
     # Without the records the versions are listed as the evidence names them, with no counts.
     (tmp_path / tr.AGENTDOJO_DEFENSES_RECORDS).unlink()
     assert "- Run on Ollama 0.40.21, 0.40.22, agentdojo 0.1.35." in "\n".join(tr._agentdojo_defenses(tmp_path))
