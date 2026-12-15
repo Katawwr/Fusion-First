@@ -435,6 +435,21 @@ def test_the_published_metadata_says_mit_and_links_the_source():
 
 
 @pytest.mark.unit
+def test_the_citation_file_links_the_site_and_matches_the_package():
+    """GitHub's "Cite this repository" button reads CITATION.cff. It prints one link and takes `repository-code`
+    before `url`, so the file names only the site (owner, 2026-12-15)."""
+    import tomllib
+
+    import yaml
+
+    cff = yaml.safe_load((ROOT / "CITATION.cff").read_text(encoding="utf-8"))
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+    assert {"cff-version", "message", "title", "authors"} <= set(cff)  # what the format requires
+    assert cff["url"] == project["urls"]["Homepage"] and "repository-code" not in cff
+    assert cff["license"] == project["license"]["text"]
+
+
+@pytest.mark.unit
 def test_the_changelog_has_an_entry_for_this_release():
     import fusion_first
 

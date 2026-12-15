@@ -1,0 +1,16 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+title: "Fusion First: Measure and Guard AI Agents"
+authors:
+  - family-names: Rai
+    given-names: Katrina
+url: "https://fusion-first-testing.com"
+license: MIT
+date-released: 2026-12-13
+keywords:
+  - AI agents
+  - agent security
+  - LLM evaluation
+  - prompt injection
+  - runtime guardrail
+  - red teaming
