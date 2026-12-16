@@ -66,7 +66,8 @@ def test_the_case_study_says_the_live_loop_study_was_closed_without_agentdojos_o
 def test_the_case_study_ships_the_loop_and_states_how_gold_v2_was_authored_and_graded():
     text = _text()
     assert "is the next build" not in text and "authored blind" not in text
-    for phrase in ("The tool loop now ships for excessive agency and exfiltration: `--corpus v2`", "bounded loop",
+    for phrase in ("The tool loop ships for all four safety checks: `--corpus v2`",
+                   "measured for excessive agency and exfiltration only", "bounded loop",
                    "scripted tool results", "cross-checks the grader against the oracle on those real calls",
                    "is a Full-tier sample of one 7B model: read its intervals, not its points",
                    "static authored trajectories, not a model's own replies; no target behaviour measured",

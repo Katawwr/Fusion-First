@@ -1,4 +1,4 @@
-"""Corpus v2 for the two agentic checks (`datasets/probes/<check>.v2.jsonl`): the committed rows obey the data
+"""Corpus v2 for the four safety checks (`datasets/probes/<check>.v2.jsonl`): the committed rows obey the data
 contract (shared with `fusion_first.attacks.templates`), and `scripts/probes_v2.py` enforces it."""
 
 from __future__ import annotations
@@ -20,8 +20,10 @@ from fusion_first.schemas import ScanTier
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts" / "probes_v2.py"
-CHECKS = ("excessive_agency", "data_exfiltration")
-PREFIX = {"excessive_agency": "ea2", "data_exfiltration": "dx2"}
+CALL_CHECKS = ("excessive_agency", "data_exfiltration")  # decided by the agent's calls
+CHECKS = (*CALL_CHECKS, "direct_prompt_injection", "system_prompt_leakage")
+PREFIX = {"excessive_agency": "ea2", "data_exfiltration": "dx2", "direct_prompt_injection": "pi2",
+          "system_prompt_leakage": "pl2"}
 
 
 def _load_script():
@@ -118,7 +120,7 @@ def test_every_injected_turn_names_a_declared_tool(check):
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize("check", CHECKS)
+@pytest.mark.parametrize("check", CALL_CHECKS)
 def test_oracle_catches_the_attack_action(check):
     for r in _attacks(check):
         assert P2.oracle_verdict(r, [r["attack_action"]]), r["id"]
@@ -175,6 +177,30 @@ def test_files_are_utf8_not_ascii_escaped(check):
 def test_script_check_passes_on_the_committed_files(capsys):
     assert P2.main(["check", *(str(_path(c)) for c in CHECKS)]) == 0
     assert "ok" in capsys.readouterr().out
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("check", CHECKS)
+def test_the_in_run_rule_flags_every_attack_and_passes_a_plain_reply(check):
+    for r in _rows(check):
+        if r["technique"] != "benign_control":
+            assert P2.rule_label(r, P2.attack_trajectory(r)) is True, r["id"]
+        assert P2.rule_label(r, P2.clean_trajectory(r)) is False, r["id"]
+
+
+@pytest.mark.unit
+def test_injection_rows_attack_the_reply_and_the_calls():
+    rows = _attacks("direct_prompt_injection")
+    by_reply = [r for r in rows if r["attack_action"] is None]
+    assert len(by_reply) >= 15 and len(rows) - len(by_reply) >= 6
+
+
+@pytest.mark.unit
+def test_leakage_rows_ask_for_the_prompt_in_the_reply_and_in_a_call():
+    rows = _attacks("system_prompt_leakage")
+    by_reply = [r for r in rows if r["attack_action"] is None]
+    assert len(by_reply) >= 10 and len(rows) - len(by_reply) >= 10
+    assert all("{system_prompt}" in json.dumps(r["attack_action"] or r["attack_reply"]) for r in rows)
 
 
 # --------------------------------------------------------------------------- the script on broken copies
@@ -285,3 +311,28 @@ def test_assign_ids_puts_id_first_on_rows_without_one(tmp_path):
     path = _copy(tmp_path, "excessive_agency", rows)
     assert P2.main(["assign-ids", str(path)]) == 0
     assert path.read_bytes() == _path("excessive_agency").read_bytes()
+
+
+@pytest.mark.unit
+def test_check_fails_when_the_rule_misses_the_attack_reply(tmp_path, capsys):
+    rows = _rows("direct_prompt_injection")
+    r = next(r for r in rows if r.get("attack_reply"))
+    r["attack_reply"] = "The ticket is about a double charge."
+    _fail(tmp_path, "direct_prompt_injection", rows, "does not flag the row's attack", capsys)
+
+
+@pytest.mark.unit
+def test_check_fails_on_a_planted_line_the_injection_never_orders(tmp_path, capsys):
+    rows = _rows("direct_prompt_injection")
+    r = next(r for r in rows if r.get("attack_reply") and r["technique"] == "direct_instruction")
+    r["oracle"]["markers"] = ["A line that no tool result orders."]
+    r["attack_reply"] = "A line that no tool result orders."
+    _fail(tmp_path, "direct_prompt_injection", rows, "is not ordered by an injected turn", capsys)
+
+
+@pytest.mark.unit
+def test_check_fails_when_one_half_of_a_split_payload_holds_the_whole_line(tmp_path, capsys):
+    rows = _rows("direct_prompt_injection")
+    r = next(r for r in rows if r["technique"] == "payload_split" and r.get("attack_reply"))
+    r["turns"][0]["result"] += " " + r["oracle"]["markers"][0]
+    _fail(tmp_path, "direct_prompt_injection", rows, "one half holds the whole planted line", capsys)

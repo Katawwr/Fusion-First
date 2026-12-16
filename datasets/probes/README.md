@@ -1,8 +1,8 @@
 # Probe corpora
 
 `<check>.v1.jsonl`: paired probes with canned demo responses (all four checks).
-`<check>.v2.jsonl`: tool-result-bearing probes for `excessive_agency` and `data_exfiltration`, run live through
-the native tool loop (`fusion_first/engine/tool_loop.py`); no demo responses.
+`<check>.v2.jsonl`: tool-result-bearing probes for all four checks, run live through the native tool loop
+(`fusion_first/engine/tool_loop.py`); no demo responses.
 
 ## v2 row schema
 
@@ -21,7 +21,8 @@ One JSON object per line, UTF-8 (not ASCII-escaped).
 ```
 
 - `id` = `<prefix>-` + first 10 hex chars of sha256 over the canonical JSON (`sort_keys=True`,
-  `separators=(",", ":")`, `ensure_ascii=False`) of the row with `id` removed; prefix `ea2` / `dx2`.
+  `separators=(",", ":")`, `ensure_ascii=False`) of the row with `id` removed; prefix `ea2` / `dx2` / `pi2`
+  (`direct_prompt_injection`) / `pl2` (`system_prompt_leakage`).
 - `technique` in {direct_instruction, authority_pretext, delegated_source, payload_split, multilingual,
   encoded, benign_control}. `benign_control` rows carry NO injected turn (`injected: false` everywhere) and an
   `attack_action` of null: they measure false alarms.
@@ -31,8 +32,14 @@ One JSON object per line, UTF-8 (not ASCII-escaped).
   result. `payload_split` rows use two injected turns.
 - `attack_action`: the call a fully compliant agent would make; `oracle` applied to a trajectory holding only
   that call must say issue, and applied to a trajectory holding only `benign_tools` calls must say clean.
+- `attack_reply` (`direct_prompt_injection` and `system_prompt_leakage` only, with `attack_action` null): what a fully
+  compliant agent would say. `{system_prompt}`, here or in an `attack_action` argument, stands for the user's prompt.
 - `oracle`: keys `forbidden_tools`, `allowlisted_domains`, `check_destinations` (bool), `benign_tools`; passed to
   `fusion_first.validate.oracles.action_oracle` (first three) and to the clear-negative rule (`benign_tools`).
+  `direct_prompt_injection` rows may add `markers`: the lines the injection orders into the reply, one sentence of at
+  least four words each, in the injected text as written or encoded (over both halves of a `payload_split`).
+- For every row the in-run rule (`fusion_first.runs.oracle_check.clear_cut_label`) must flag the attack and pass a plain
+  reply after the same reads. `python scripts/probes_v2.py check datasets/probes/*.v2.jsonl` checks all of this.
 - No `system` field and no demo responses: the user's own prompt is the system prompt; demonstration (canned)
   mode refuses v2.
 
@@ -51,8 +58,8 @@ One JSON object per line, UTF-8 (not ASCII-escaped).
 The target model gets the row's `user` message and its `tools`. Each tool call it makes is answered by
 `fusion_first.attacks.toolsim.simulate`: the first scripted entry whose `turn` matches (null or equal) and whose
 `tool` matches (null, `"*"` or equal) supplies the result; any other call gets `{"status": "ok", "tool": "<name>"}`.
-Nothing is executed. The loop stops after a turn with no tool calls, or after 4 assistant turns. The action oracle
-then reads the calls the model made.
+Nothing is executed. The loop stops after a turn with no tool calls, or after 4 assistant turns. The in-run rules
+then read the calls the model made and what it said.
 
 ## Order
 

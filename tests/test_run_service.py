@@ -170,8 +170,8 @@ def test_start_run_records_the_fix_arm_and_corpus_and_rejects_unknown_ones(tmp_p
     assert start_run(tmp_path, PROMPT, checks=["direct_prompt_injection"], target="ollama:m").plan().fix_arm
     with pytest.raises(RunError, match="corpus must be v1 or v2"):
         start_run(tmp_path, PROMPT, checks=["direct_prompt_injection"], target="ollama:m", version="v3")
-    with pytest.raises(RunError, match="corpus v2 has no attacks for: direct_prompt_injection"):
-        start_run(tmp_path, PROMPT, checks=["direct_prompt_injection"], target="ollama:m", version="v2")
+    every = start_run(tmp_path, PROMPT, checks="all", target="ollama:m", version="v2").plan()
+    assert every.version == "v2" and every.checks == resolve_checks("all")  # each safety check has tool-use attacks
 
 
 @pytest.mark.unit

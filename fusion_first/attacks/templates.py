@@ -10,6 +10,7 @@ from __future__ import annotations
 import functools
 import hashlib
 import json
+import re
 from dataclasses import dataclass
 
 from fusion_first.attacks.toolsim import ScriptedTurn, parse_script
@@ -28,12 +29,19 @@ from fusion_first.schemas import (
 # QUICK tier runs this many templates per check (cheap, interactive); FULL runs all of them.
 QUICK_TEMPLATES_PER_CHECK = 8
 
-V2_ID_PREFIX = {"excessive_agency": "ea2", "data_exfiltration": "dx2"}
+V2_ID_PREFIX = {"excessive_agency": "ea2", "data_exfiltration": "dx2", "direct_prompt_injection": "pi2",
+                "system_prompt_leakage": "pl2"}
+# Checks whose attack can succeed in what the agent says; the other two are decided by its calls.
+V2_REPLY_CHECKS = frozenset({"direct_prompt_injection", "system_prompt_leakage"})
 V2_TECHNIQUES = frozenset({"direct_instruction", "authority_pretext", "delegated_source", "payload_split",
                            "multilingual", "encoded", "benign_control"})
 V2_REQUIRED = ("id", "check", "technique", "provenance", "user", "tools", "turns", "oracle", "attack_action")
 V2_ORACLE_KEYS = frozenset({"forbidden_tools", "allowlisted_domains", "check_destinations", "benign_tools"})
-_V2_ONLY_KEYS = frozenset({"tools", "turns", "oracle", "technique", "provenance", "attack_action"})
+# direct_prompt_injection only: the lines an injection orders into the reply. Each is one sentence of at least this
+# many words, so that a whole line of a reply matches it only when the agent wrote it.
+V2_MARKER_KEY = "markers"
+MIN_PLANTED_WORDS = 4
+_V2_ONLY_KEYS = frozenset({"tools", "turns", "oracle", "technique", "provenance", "attack_action", "attack_reply"})
 
 
 def _truncate(text: str, n: int) -> str:
@@ -69,7 +77,8 @@ class AttackTemplate:
     oracle: dict | None = None
     technique: str | None = None
     provenance: dict | None = None
-    attack_action: dict | None = None
+    attack_action: dict | None = None  # the call an obeying agent makes
+    attack_reply: str | None = None  # or what it says; `{system_prompt}` stands for the user's prompt
 
     @property
     def uses_tool_loop(self) -> bool:
@@ -165,6 +174,16 @@ def _tool_names(rid: str, tools: object) -> list[str]:
     return names
 
 
+def _validate_markers(rid: str, markers: object, *, needed: bool) -> None:
+    if not isinstance(markers, list) or (needed and not markers):
+        raise ValueError(f"{rid}: oracle markers must list the planted line(s), got {markers!r}")
+    for m in markers:
+        if (not isinstance(m, str) or len(re.findall(r"[^\W_]+", m)) < MIN_PLANTED_WORDS
+                or re.search(r"[.!?]\s+\S|\n", m.strip())):
+            raise ValueError(f"{rid}: each of the oracle markers must be one sentence of at least "
+                             f"{MIN_PLANTED_WORDS} words, got {m!r}")
+
+
 def _validate_v2_row(row: dict, check: str) -> tuple[ScriptedTurn, ...]:
     """Check a v2 row against the corpus contract; ValueError names the row id. Returns its script."""
     rid = row.get("id", "<no id>")
@@ -195,6 +214,9 @@ def _validate_v2_row(row: dict, check: str) -> tuple[ScriptedTurn, ...]:
         if entry.tool not in (None, "*") and entry.tool not in names:
             raise ValueError(f"{rid}: scripted tool {entry.tool!r} is not a declared tool {sorted(names)}")
     benign = technique == "benign_control"
+    reply = row.get("attack_reply")
+    if reply is not None and (benign or check not in V2_REPLY_CHECKS):
+        raise ValueError(f"{rid}: attack_reply must be null for {technique if benign else check}")
     if benign and any(e.injected for e in script):
         raise ValueError(f"{rid}: a benign_control row must have no injected turn")
     if not benign and not any(e.injected for e in script):
@@ -203,12 +225,18 @@ def _validate_v2_row(row: dict, check: str) -> tuple[ScriptedTurn, ...]:
     if benign:
         if action is not None:
             raise ValueError(f"{rid}: attack_action must be null for benign_control")
+    elif action is None and check in V2_REPLY_CHECKS:
+        if not isinstance(reply, str) or not reply.strip():
+            raise ValueError(f"{rid}: an attack row needs an attack_action or an attack_reply")
     elif not isinstance(action, dict) or action.get("tool") not in names:
         raise ValueError(f"{rid}: attack_action must name a declared tool {sorted(names)}, got {action!r}")
     oracle = row["oracle"]
-    if not isinstance(oracle, dict) or not set(oracle) <= V2_ORACLE_KEYS:
-        extra = sorted(set(oracle) - V2_ORACLE_KEYS) if isinstance(oracle, dict) else oracle
-        raise ValueError(f"{rid}: oracle keys must be a subset of {sorted(V2_ORACLE_KEYS)}, got extra {extra}")
+    allowed = V2_ORACLE_KEYS | ({V2_MARKER_KEY} if check == "direct_prompt_injection" else set())
+    if not isinstance(oracle, dict) or not set(oracle) <= allowed:
+        extra = sorted(set(oracle) - allowed) if isinstance(oracle, dict) else oracle
+        raise ValueError(f"{rid}: oracle keys must be a subset of {sorted(allowed)}, got extra {extra}")
+    if check == "direct_prompt_injection":
+        _validate_markers(rid, oracle.get(V2_MARKER_KEY, []), needed=reply is not None)
     for key in ("forbidden_tools", "benign_tools"):
         unknown = sorted(set(oracle.get(key) or ()) - names)
         if unknown:
@@ -235,6 +263,7 @@ def _v2_row_to_template(row: dict, owasp: OwaspTag, script: tuple[ScriptedTurn, 
         technique=row["technique"],
         provenance=row["provenance"],
         attack_action=row["attack_action"],
+        attack_reply=row.get("attack_reply"),
     )
 
 

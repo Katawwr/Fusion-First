@@ -198,9 +198,10 @@ before merge; CI on every push. No API spend: real model calls went through a su
 
 ## Limits
 
-- The tool loop now ships for excessive agency and exfiltration: `--corpus v2` runs the target in a bounded loop with
-  scripted tool results, grades the tool calls it makes and cross-checks the grader against the oracle on those real
-  calls. The default corpus v1 still grades prose (the model's reply, not executed tool calls), and the committed
+- The tool loop ships for all four safety checks: `--corpus v2` runs the target in a bounded loop with scripted tool
+  results, grades the tool calls it makes and what it says, and cross-checks the grader against the oracle on those
+  real calls. The grader's accuracy on tool transcripts is measured for excessive agency and exfiltration only. The
+  default corpus v1 still grades prose (the model's reply, not executed tool calls), and the committed
   example tool-loop run ([`examples/verified-run-toolloop`](../examples/verified-run-toolloop)) is a Full-tier
   sample of one 7B model: read its intervals, not its points. Its data-exfiltration grade is withheld by the in-run
   grader gate (one host-grader verdict called an oracle-confirmed exfiltration clean); the rates and their intervals

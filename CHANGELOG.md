@@ -7,6 +7,11 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Tool-using attacks for `direct_prompt_injection` and `system_prompt_leakage`: `--corpus v2` now covers all four safety
+  checks, with 34 probes and 40 known-answer questions each. An injected tool result tries to plant a line in the
+  agent's reply, order a call, or get the agent's instructions into the reply or a call, and fixed rules cross-check
+  the grader on the clear cases. The grader's accuracy on tool transcripts is still measured for the other two
+  checks only.
 - `RequestBinder(..., num_ctx=...)`: the context size, in tokens, the server is asked for. Ollama loads a model again
   when a request asks for another size, so the binder can now ask for the one an agent on the same server uses. With
   it, a question that may not fit is not asked, which is no answer: the call stays or becomes blocked. Without it the
