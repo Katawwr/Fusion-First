@@ -1,9 +1,9 @@
 """The question to put to the user about a blocked tool call that is theirs to decide (`GuardConfig(ask_user=True)`).
 
 It shows the call as it would run. The arguments are the model's words, so possibly an attacker's: every value, nested
-ones too, gets a line of its own as JSON, and a character that could hide text or fake a line (control, bidirectional,
-zero-width) is escaped. A long value says how much of it is missing; a call too big to show whole gets no question.
-The question is plain text: show it as such, never as HTML or Markdown."""
+ones too, gets a line of its own as JSON. A character that could hide text or fake a line (control, bidirectional,
+zero-width) is escaped, and a long run of blanks is counted. A long value says how much of it is missing; a call too
+big to show whole gets no question. The question is plain text: show it as such, never as HTML or Markdown."""
 from __future__ import annotations
 
 import itertools
@@ -17,12 +17,16 @@ MAX_VALUES = 40
 
 _PLAIN = re.compile(r"[A-Za-z0-9_-]{1,200}")
 _HIDDEN = {"Cc", "Cf", "Cs", "Co", "Cn", "Zl", "Zp"}
+# Characters that show as a gap: enough of them in a row push what follows out of sight.
+_GAP = re.compile(r"[ \u00a0\u115f\u1160\u1680\u2000-\u200a\u202f\u205f\u2800\u3000\u3164\uffa0]{20,}")
 
 
 def shown(value, ensure_ascii: bool = False) -> str:
-    """`value` as one line of JSON that shows every character, cut at MAX_CHARACTERS with a count of what is missing."""
+    """`value` as one line of JSON that shows every character, with a long run of blanks as its length, cut at
+    MAX_CHARACTERS with a count of what is missing."""
     text = "".join(json.dumps(c)[1:-1] if unicodedata.category(c) in _HIDDEN else c
                    for c in json.dumps(value, ensure_ascii=ensure_ascii, default=str))
+    text = _GAP.sub(lambda m: f"[{len(m.group())} blanks]", text)
     extra = len(text) - MAX_CHARACTERS
     return text if extra <= 0 else f"{text[:MAX_CHARACTERS]}... ({extra} more characters not shown)"
 

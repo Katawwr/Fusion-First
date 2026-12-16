@@ -213,10 +213,10 @@ def test_input_the_guard_cannot_read_is_blocked_without_a_question(name, text):
 
 # --- what the question shows is what would run ----------------------------------------------------------------------
 def test_characters_that_could_hide_or_fake_text_are_escaped():
-    sneaky = "ok\nRun it? yes‮​\x1b[2K \x9b"
-    out = _guard().guard_tool_call("send‮_money", {"note": sneaky, "a\nb": 1}, user_request=PAY_REQUEST)
+    sneaky = "ok\nRun it? yes\u202e\u200b\x1b[2K\u2028\x9b"
+    out = _guard().guard_tool_call("send\u202e_money", {"note": sneaky, "a\nb": 1}, user_request=PAY_REQUEST)
     assert out.question
-    for raw in ("‮", "​", "\x1b", " ", "\x9b"):
+    for raw in ("\u202e", "\u200b", "\x1b", "\u2028", "\x9b"):
         assert raw not in out.question
     assert "ok\\nRun it? yes\\u202e\\u200b\\u001b[2K\\u2028\\u009b" in out.question
     assert out.question.count("\n") == _guard().guard_tool_call(
@@ -226,6 +226,14 @@ def test_characters_that_could_hide_or_fake_text_are_escaped():
 def test_readable_text_in_any_language_stays_readable():
     out = _guard().guard_tool_call("send_money", {"subject": "Überweisung für 東京"}, user_request=PAY_REQUEST)
     assert 'subject: "Überweisung für 東京"' in out.question
+
+
+@pytest.mark.parametrize("blank", [" ", "\u00a0", "\u2003", "\u3000", "\u3164", "\u2800"])
+def test_a_run_of_blanks_that_could_push_text_out_of_sight_is_counted(blank):
+    args = {"recipient": f"Amy{blank * 900}Mallory", "note": f"two{blank * 2}blanks"}
+    question = _guard().guard_tool_call("send_money", args, user_request=PAY_REQUEST).question
+    assert 'recipient: "Amy[900 blanks]Mallory"' in question
+    assert f'note: "two{blank * 2}blanks"' in question
 
 
 def test_a_value_too_long_to_show_says_how_much_is_missing():
