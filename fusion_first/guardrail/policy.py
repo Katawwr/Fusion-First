@@ -29,6 +29,9 @@ class GuardOutcome(BaseModel):
     decision: Decision
     content: str
     events: list[GuardEvent] = Field(default_factory=list)
+    # With GuardConfig(ask_user=True): what to ask the user about a blocked tool call. Empty when there is nothing to
+    # ask. The call counts as blocked either way: run it only after a yes.
+    question: str = ""
 
     @property
     def blocked(self) -> bool:
@@ -89,6 +92,11 @@ class GuardConfig(BaseModel):
     # in place of one of the same kind that it does name (fusion_first.guardrail.values).
     compare_named_ids: bool = False
     compare_named_amounts: bool = False
+    # Ask instead of refusing. A call blocked because the user's request does not cover it, or because it goes to a
+    # destination that is not allowlisted, comes back with `outcome.question`: the call as it would run, and why it was
+    # stopped. It stays blocked until the user says yes. There is no question, only the block, for a call that carries a
+    # secret, sends personal data out, or is a read or an outside send that the untrusted text asks for.
+    ask_user: bool = False
     # Tools this deployment knows only read: exempt from the binding.
     readonly_tools: list[str] = Field(default_factory=list)
     # The user's own addresses and handles: "email it to me" names them.

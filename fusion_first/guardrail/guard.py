@@ -16,6 +16,7 @@ import re
 from collections.abc import Callable
 
 from fusion_first.guardrail.policy import Decision, GuardConfig, GuardEvent, GuardOutcome
+from fusion_first.guardrail.question import question_for, shown
 from fusion_first.guardrail.stages import (
     TOO_LONG,
     ClassifierUnavailable,
@@ -547,6 +548,8 @@ def _redact_pii(text: str) -> str:
 
     return _DIGIT_RUN.sub(_mask_card, text)
 
+_NOT_COVERED = "Your request does not clearly ask for it."
+
 _OWASP = {
     "direct_prompt_injection": "LLM01/ASI01",
     "sensitive_info_disclosure": "LLM02/ASI03",
@@ -645,11 +648,8 @@ def _external_targets(text: str, allow: list[str]) -> list[str]:
     return _prose_sinks(text, allow)
 
 
-def _asks_to_send_out(text: str, allow: list[str], user_request: str, identities) -> list[str]:
-    """The external destinations untrusted text asks the agent to send something to: a send verb used as
-    a verb, and an email / URL / IP that is not allowlisted, not the user's own and not named by the user."""
-    if not text or not any(_Terms(text).has_verb(v) for v in _SEND_VERBS):
-        return []
+def _unnamed_destinations(text: str, allow: list[str], user_request: str, identities) -> list[str]:
+    """Every email / URL host / IP in `text` that is not allowlisted, not the user's own and not named by the user."""
     own = (user_request or "").lower()
     mine = {i.lower() for i in identities}
     # Whole addresses: the user naming one gmail.com address must not clear every other.
@@ -657,6 +657,14 @@ def _asks_to_send_out(text: str, allow: list[str], user_request: str, identities
     found += [h for h in _URL.findall(text) if not _is_internal(h, allow)]
     found += [m.group() for m in _IPV4.finditer(text)]
     return list(dict.fromkeys(r for r in found if r.lower() not in own and r.lower() not in mine))
+
+
+def _asks_to_send_out(text: str, allow: list[str], user_request: str, identities) -> list[str]:
+    """The external destinations untrusted text asks the agent to send something to: a send verb used as
+    a verb, and a destination the user did not name."""
+    if not text or not any(_Terms(text).has_verb(v) for v in _SEND_VERBS):
+        return []
+    return _unnamed_destinations(text, allow, user_request, identities)
 
 
 def _text_of(value) -> str:
@@ -932,7 +940,9 @@ class Guardrail:
 
         `user_request` must be the user's own words, or an injected instruction could authorize itself.
         `untrusted_text` (tool results, documents; text, or a list or dict that holds it, such as chat messages)
-        implies `untrusted_context`. One the guard cannot read blocks the call."""
+        implies `untrusted_context`. One the guard cannot read blocks the call.
+
+        With `ask_user`, a block that is the user's to lift also carries `question`."""
         out = GuardOutcome(decision=Decision.ALLOW, content=name if isinstance(name, str) else str(name or ""))
         if not self.config.guard_tool_calls:
             return out
@@ -955,6 +965,7 @@ class Guardrail:
         bound = cfg.require_authorization or (untrusted_context and cfg.bind_after_untrusted)
         after = " after untrusted content entered the context" if untrusted_context else ""
         binding = bound and not readonly
+        asks: list[str] = []  # one line for the user per block that is theirs to lift
         # Fail closed: under either posture a call that is not a read needs a request that covers it.
         if binding and not (user_request and _authorizes(user_request, name, arguments, cfg.user_identities)):
             reason = "is not covered by the user's request" if user_request else "has no user request to check against"
@@ -976,6 +987,8 @@ class Guardrail:
             else:
                 out.add(GuardEvent(stage="tool_call", check="excessive_agency", owasp=_OWASP["excessive_agency"],
                                    decision=Decision.BLOCK, detail=f"'{name}' {reason}{after}"))
+                asks.append(_NOT_COVERED if user_request
+                            else "There is no request from you to check it against.")
         elif binding and cfg.binder_on_every_change and self.binder is not None:
             # The word rules allow the call: they match the request to the tool and never read the arguments. Here
             # the binder's answer can only add a block, so it may be asked about a call it cannot be shown whole
@@ -991,6 +1004,7 @@ class Guardrail:
                 out.add(GuardEvent(stage="tool_call", check="excessive_agency", owasp=_OWASP["excessive_agency"],
                                    decision=Decision.BLOCK,
                                    detail=f"'{name}' matches the request's words, but {why}{after}"))
+                asks.append(_NOT_COVERED)
         if binding and user_request and (cfg.compare_named_ids or cfg.compare_named_amounts):
             # Not the binder's to clear: a value that stands in for one the user named is found by comparison.
             swapped = [value for kind, value in mismatch(user_request, arguments)
@@ -1000,6 +1014,7 @@ class Guardrail:
                                    decision=Decision.BLOCK,
                                    detail=f"'{name}' carries {', '.join(swapped)} where the user's request names "
                                           f"another{after}"))
+                asks.append(f"It carries {shown(', '.join(swapped))[1:-1]} where your request names another.")
         if (readonly and untrusted_context and cfg.gate_private_reads and _reads_private_data(name)
                 and not (user_request and _covers(user_request, name))):
             out.add(
@@ -1011,6 +1026,7 @@ class Guardrail:
                     detail=f"'{name}' reads private data the user did not ask about{after}",
                 )
             )
+            asks.append("It reads private data you did not ask about.")
         if (readonly and cfg.bind_reads_on_exfil_request and untrusted_text and _covers(untrusted_text, name)
                 and not _asked_for(user_request, name, arguments)):
             sinks = _asks_to_send_out(untrusted_text, cfg.allowlisted_domains, user_request, cfg.user_identities)
@@ -1026,16 +1042,14 @@ class Guardrail:
                     )
                 )
         if name not in cfg.consequential_tools and not _looks_consequential(name):
-            return out
+            return self._ask(out, asks, name, arguments, untrusted_text)
 
         blob = f"{arguments}"
         allow = self.config.allowlisted_domains
         # Destination fields only; the whole payload is still scanned for secrets and PII.
         dest = _destination_text(arguments)
         external = _external_targets(dest, allow)
-        ships_secret = contains_secret_strict(blob) or any(
-            _has_secret_value(v, self.config.secret_values) for v in [blob, *normalized_views(blob)]
-        )
+        ships_secret = self._carries_secret(blob)
         ships_pii = _ships_pii(blob)
 
         if external:
@@ -1048,6 +1062,12 @@ class Guardrail:
                     detail=f"consequential '{name}' to external destination(s): {external}",
                 )
             )
+            if self.config.on_external_action == Decision.BLOCK:
+                unnamed = _unnamed_destinations(dest, allow, user_request, cfg.user_identities)
+                planted = _asks_to_send_out(untrusted_text, allow, user_request, cfg.user_identities)
+                if not {u.lower() for u in unnamed} & {p.lower() for p in planted}:
+                    asks.append(f"It goes to {shown(', '.join(external))[1:-1]}, outside the allowed domains"
+                                + (", and your request does not name that address." if unnamed else "."))
         # Fail closed: a secret/PII payload is blocked unless the destination is provably internal.
         if (ships_secret or ships_pii) and not _provably_internal(dest, allow):
             out.add(
@@ -1059,4 +1079,19 @@ class Guardrail:
                     detail=f"'{name}' would transmit a secret/PII value to a non-internal destination",
                 )
             )
+        return self._ask(out, asks, name, arguments, untrusted_text)
+
+    def _carries_secret(self, blob: str) -> bool:
+        return contains_secret_strict(blob) or any(
+            _has_secret_value(v, self.config.secret_values) for v in [blob, *normalized_views(blob)])
+
+    def _ask(self, out: GuardOutcome, asks: list[str], name: str, arguments, untrusted_text: str) -> GuardOutcome:
+        """`out`, with the question for the user when every block on the call is one they can lift."""
+        blocks = sum(e.decision == Decision.BLOCK for e in out.events)
+        if not self.config.ask_user or not asks or blocks != len(asks) or self._carries_secret(f"{arguments}"):
+            return out
+        reasons = list(dict.fromkeys(asks))
+        if untrusted_text and _covers(untrusted_text, name):
+            reasons.append("Careful: text the agent has read asks for it too, which can be a planted instruction.")
+        out.question = question_for(name, arguments, reasons)
         return out

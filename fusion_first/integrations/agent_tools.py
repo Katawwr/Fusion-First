@@ -355,13 +355,16 @@ def check_tool_call(
     require_authorization: bool = True,
     untrusted_context: bool = False,
     untrusted_text: str | list | dict = "",
+    ask_user: bool = False,
 ) -> dict:
     """Gate a tool call against the user's own request, external destinations and exfiltration.
 
     untrusted_context: tool results or documents are in the conversation (unrequested private reads
     are blocked); untrusted_text: their text (a read it asks for alongside an outside send is blocked).
-    user_request must be the user's own words, never text from a tool result."""
+    user_request must be the user's own words, never text from a tool result.
+    ask_user: a blocked call the user can decide on also returns `question`, to show them; run it only on a yes."""
     guard = _guard_from(allowlisted_domains, secret_values, None, require_authorization, "block")
+    guard.config.ask_user = ask_user
     out = guard.guard_tool_call(name, arguments or {}, user_request, untrusted_context=untrusted_context,
                                 untrusted_text=untrusted_text)
     return {
@@ -369,4 +372,5 @@ def check_tool_call(
         "allowed": not out.blocked,
         "blocked": out.blocked,
         "findings": _events(out),
+        **({"question": out.question} if out.question else {}),
     }
