@@ -37,6 +37,12 @@ export function Bars({ title, of, rows, text, intervals = true }) {
   );
 }
 
+// `registered` is true, false, or the name of the only part that was.
+function registration(registered) {
+  if (!registered) return "Not pre-registered";
+  return registered === true ? "Pre-registered" : `Pre-registered for ${registered} only`;
+}
+
 // A study from lib/studies.js: its result in a sentence or two, its charts, and where to read it in full. `children`
 // replaces the bars where the page draws the study another way; `wide` gives it a row of its own.
 export function Study({ study, wide = false, children }) {
@@ -58,7 +64,7 @@ export function Study({ study, wide = false, children }) {
           </div>
         ))}
       <p className="study-links">
-        {study.registered ? "Pre-registered: " : "Not pre-registered: "}
+        {registration(study.registered)}:{" "}
         {study.links.map((l, i) => (
           <React.Fragment key={l.anchor}>
             {i > 0 && ", "}

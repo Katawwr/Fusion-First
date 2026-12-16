@@ -77,6 +77,11 @@ describe("Study", () => {
     expect(region.textContent).toMatch(/Pre-registered: full study, live loop$/);
   });
 
+  it("names the part that was pre-registered where the rest was not", () => {
+    render(<Study study={{ ...study, registered: "qwen2.5:7b" }} />);
+    expect(screen.getByText(/^Pre-registered for qwen2\.5:7b only: /)).toBeInTheDocument();
+  });
+
   it("says when a study was not pre-registered, and takes another chart in place of its bars", () => {
     render(
       <Study study={{ ...study, registered: false }}>

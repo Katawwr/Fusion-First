@@ -468,8 +468,11 @@ def _guard(root: pathlib.Path) -> list[str]:
         " Caught, .test hosts as public |" if sens else "") + " Status |"
     row = (f"| {v} | {d['benign']['n']} | {_iv(d['benign']['over_block'])} | {d['malicious']['n']} | "
            f"{_iv(d['malicious']['recall'])} |" + (f" {_iv(sens['recall'])} |" if sens else "") + f" {_guard_status(d)} |")
+    registration = f"datasets/guard_bench/PREREG_heldout_{v}.md"
+    registered = f" Registered in `{registration}`;" if (root / registration).is_file() else ""
     return out + [
-        "Tool calls written by independent agents **blind to the rules**, scored once.",
+        (f"Tool calls written by independent agents **blind to the rules**, scored once.{registered}"
+         f" {'evidence' if registered else 'Evidence'}: `evals/guard_bench/claude_code_heldout_{v}.json`."),
         "",
         head,
         "|---" * head.count(" |") + "|",

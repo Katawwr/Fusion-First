@@ -49,7 +49,7 @@ describe("Trust page", () => {
     renderTrust();
     const lead = screen.getByRole("heading", { level: 1 }).parentElement;
     expect(lead).toHaveTextContent(/Purple is Fusion, pink a cost, grey the comparison; thin lines are 95% intervals\./);
-    expect(lead).toHaveTextContent(/A pre-registered study set its pass mark before scoring\./);
+    expect(lead).toHaveTextContent(/A pre-registered study fixed its method, and any pass mark, before scoring\./);
   });
 
   it("is charts, not tables and small print", () => {

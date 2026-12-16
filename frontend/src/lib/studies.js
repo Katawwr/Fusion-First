@@ -135,7 +135,7 @@ function hook({ guard_heldout: sets }) {
         bar("Benign calls questioned", s.over_block, "cost", s.benign_n),
       ]),
     ],
-    registered: false,
+    registered: true,
     links: [link("runtime-guard-for-claude-code-fusion-guard-hook")],
   };
 }
@@ -227,7 +227,7 @@ function grader({ judge_accuracy: judged, local_grader: local }) {
         rows.filter((j) => j.check === check).map((j) => bar(graderName(j.grader), j.accuracy, passing.includes(j.grader) ? "good" : "neutral", j.n)),
       ),
     ),
-    registered: false,
+    registered: graderName(local.grader).replace(", local", ""), // its bar was fixed first; no other grader's was
     links: [link("q1-is-the-judge-accurate")],
   };
 }

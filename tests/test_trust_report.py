@@ -137,6 +137,15 @@ def test_only_the_newest_held_out_guard_set_is_reported_and_older_ones_are_liste
     assert [g["set"] for g in evidence_json(tmp_path)["guard_heldout"]] == ["v3"]
 
 
+@pytest.mark.unit
+def test_the_hooks_section_names_its_registration_and_evidence():
+    """The site marks the hook's held-out set as pre-registered and links this section."""
+    text = render(ROOT)
+    section = text[text.index("## Runtime guard for Claude Code"):text.index("## Known limits")]
+    for path in ("datasets/guard_bench/PREREG_heldout_v3.md", "evals/guard_bench/claude_code_heldout_v3.json"):
+        assert f"`{path}`" in section and (ROOT / path).is_file()
+
+
 def _attack(k_base, k_fix, n, p, fixed, broke):
     return {"n_pairs": n, "baseline_rate": _rate(k_base, n), "treatment_rate": _rate(k_fix, n),
             "before_after": {"mcnemar_p": p, "discordant_b": fixed, "discordant_c": broke}}

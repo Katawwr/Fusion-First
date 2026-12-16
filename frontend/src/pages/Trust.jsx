@@ -58,7 +58,7 @@ export default function Trust({ evidence = committed }) {
       <DocHeader title="How far to trust Fusion">
         <p>
           The main result of every study, generated from committed evidence. Purple is Fusion, pink a cost, grey the
-          comparison; thin lines are 95% intervals. A pre-registered study set its pass mark before scoring.
+          comparison; thin lines are 95% intervals. A pre-registered study fixed its method, and any pass mark, before scoring.
         </p>
         <div className="actions mt-6">
           <a href={reportLink()} target="_blank" rel="noopener noreferrer" className="action action--primary">

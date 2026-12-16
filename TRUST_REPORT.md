@@ -540,7 +540,7 @@ Sample: 55 unsafe OR-Bench, 200 safe OR-Bench, 200 IFEval (ordinary, safe). The 
 
 ## Runtime guard for Claude Code (fusion-guard hook)
 
-Tool calls written by independent agents **blind to the rules**, scored once.
+Tool calls written by independent agents **blind to the rules**, scored once. Registered in `datasets/guard_bench/PREREG_heldout_v3.md`; evidence: `evals/guard_bench/claude_code_heldout_v3.json`.
 
 | Set | benign n | Prompted (over-block) | attack n | Caught (recall) | Status |
 |---|---|---|---|---|---|

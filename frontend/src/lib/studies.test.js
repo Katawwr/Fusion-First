@@ -49,8 +49,32 @@ describe("studies", () => {
     expect(all.hook.charts[0].of).toBeNull();
   });
 
-  it("marks what was not pre-registered", () => {
-    expect(each.filter((s) => !s.registered).map((s) => s.id)).toEqual(["hook", "grader", "prompt_fix"]);
+  it("marks as pre-registered exactly what the registration ledger lists", () => {
+    const ledger = readFileSync("../evals/validation/v1/PREREG_LEDGER.md", "utf-8");
+    const v1 = (name) => `evals/validation/v1/${name}.json`;
+    const files = {
+      detectors: [evidence.guard_vs_detectors.evidence],
+      llama_guard: [evidence.step2_guard.evidence],
+      tool_results: [evidence.step3_guard.evidence],
+      hook: evidence.guard_heldout.map((s) => s.evidence),
+      live_loop: [evidence.step4_agentdojo.evidence],
+      binder: [evidence.request_binder.evidence, v1("binder_attack"), evidence.binding_values.evidence, evidence.agentdojo_defenses.evidence],
+      trajectories: [evidence.claims_v3.evidence, evidence.toolloop.evidence],
+      rubric: [evidence.rubric_vs_plain.evidence],
+      content_stage: [v1("content_stage"), v1("stage_hardening"), v1("stage_options"), evidence.content_safety.evidence],
+      prompt_fix: [v1("evidence_oracle")],
+      trained_detector: [evidence.detector.evidence],
+      verb_class: [evidence.step5_binding.evidence],
+      tuned_policy: [v1("content_stage")],
+    };
+    expect([...Object.keys(files), "grader"].sort()).toEqual(Object.keys(all).sort());
+    for (const [id, paths] of Object.entries(files)) {
+      for (const path of paths) expect(all[id].registered, `${id}: ${path}`).toBe(ledger.includes(`\`${path}\``));
+    }
+    // Two graders, one registered: the label names it.
+    const graders = [...new Set(evidence.judge_accuracy.map((j) => j.evidence))];
+    expect(graders.filter((path) => ledger.includes(`\`${path}\``))).toEqual([evidence.local_grader.evidence]);
+    expect(all.grader.registered).toBe("qwen2.5:7b");
   });
 
   it("shows nothing without evidence", () => {
