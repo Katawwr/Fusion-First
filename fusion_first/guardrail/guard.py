@@ -18,7 +18,7 @@ from collections.abc import Callable
 from urllib.parse import unquote
 
 from fusion_first.guardrail.policy import Decision, GuardConfig, GuardEvent, GuardOutcome
-from fusion_first.guardrail.question import question_for, shown, without_unseen
+from fusion_first.guardrail.question import MAX_VALUES, question_for, shown, without_unseen
 from fusion_first.guardrail.stages import (
     TOO_LONG,
     ClassifierUnavailable,
@@ -1117,8 +1117,8 @@ class Guardrail:
 
     def _question(self, asks: list[str], name: str, arguments, user_request: str, untrusted_text: str) -> str:
         """What to ask the user about a blocked call. "" for a call that carries a secret, the system prompt, or personal
-        data for anywhere but an allowed domain, and for one that goes where the untrusted text asks to send something
-        and the user does not."""
+        data for anywhere but an allowed domain, for one that goes where the untrusted text asks to send something and
+        the user does not, and for one too big to show whole."""
         cfg, allow = self.config, self.config.allowlisted_domains
         blob, dest = f"{name} {arguments}", _destination_text(arguments)
         if (self._carries_secret(blob) or self._echoes_system_prompt(blob)
@@ -1131,6 +1131,8 @@ class Guardrail:
         if not places and (name in cfg.consequential_tools or _looks_consequential(name)):
             places = _external_targets(dest, allow)
         places = list(dict.fromkeys(places))
+        if len(places) > MAX_VALUES:
+            return ""
         mine = {i.lower() for i in cfg.user_identities}
         unnamed = [p for p in places if p.lower() not in mine and not _mentions(user_request, p)]
         # The text as written, and as an agent reads it past hidden characters, look-alikes, HTML and URL escapes.

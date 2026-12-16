@@ -296,7 +296,8 @@ _LOOP: dict = {}
 _LOOP["self"] = _LOOP
 
 
-@pytest.mark.parametrize("arguments", [{"meta": _LOOP}, {f"k{i}": i for i in range(100)}, {"rows": list(range(100))}])
+@pytest.mark.parametrize("arguments", [{"meta": _LOOP}, {f"k{i}": i for i in range(100)}, {"rows": list(range(100))},
+                                       {"to": ", ".join(f"user{i}@site{i}.example" for i in range(3000))}])
 def test_a_call_that_cannot_be_shown_whole_stays_blocked_without_a_question(arguments):
     out = _guard().guard_tool_call("send_money", arguments, user_request=PAY_REQUEST)
     assert out.blocked and out.question == ""
