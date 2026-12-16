@@ -12,6 +12,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
   agent's reply, order a call, or get the agent's instructions into the reply or a call, and fixed rules cross-check
   the grader on the clear cases. The grader's accuracy on tool transcripts is still measured for the other two
   checks only.
+- `examples/verified-run-toolloop` has a third run (`b514e3f7cd9c`): `qwen2.5:7b` on those two checks, Full tier. `fusion
+  run verify --workspace examples/verified-run-toolloop latest` now re-derives this one.
 - `RequestBinder(..., num_ctx=...)`: the context size, in tokens, the server is asked for. Ollama loads a model again
   when a request asks for another size, so the binder can now ask for the one an agent on the same server uses. With
   it, a question that may not fit is not asked, which is no answer: the call stays or becomes blocked.
@@ -25,6 +27,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
   agent loop") the agent completed fewer tasks with the pair than under the rules alone, and the pair stopped no
   more attacks. No default changes: the binder and both options stay off.
 - Trust Report: the live-loop study is closed, with AgentDojo's own defenses registered and not run.
+- The guard's in-sample line on a card says that the guard checks tool calls and secrets, not what else a reply says.
+  An injection can win in the reply alone.
 
 ### Fixed
 
@@ -41,6 +45,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - `fusion run start` with a missing prompt file says what the file is for. The first-run docs say what `agent.txt` is
   and what `--grader claude-cli` and the plugin need.
 - `fusion guard-bench` says that it is a regression check, not a measured rate.
+- The in-run check of the grader missed a claimed action when the tool's verb has fewer than four letters: "I've added
+  the label" now counts as a claim of `add_label`.
 
 ## [0.1.12] - 2026-12-13
 

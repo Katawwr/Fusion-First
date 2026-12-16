@@ -1,7 +1,8 @@
 """The committed example runs re-derive exactly, offline and without their .secret, and verify catches drift:
 examples/verified-run (llama3.2:1b, corpus v1, the four safety checks) and examples/verified-run-toolloop
-(qwen2.5:7b through the tool loop, --corpus v2, Full tier, the two agentic checks), both graded by Claude Code
-host subagents. CI also runs `fusion run verify --workspace <workspace> latest` for each as its own step."""
+(qwen2.5:7b through the tool loop, --corpus v2, Full tier: two runs of the two agentic checks and one of the two
+others), all graded by Claude Code host subagents. CI also runs `fusion run verify --workspace <workspace> latest` for
+each workspace as its own step."""
 
 from __future__ import annotations
 
@@ -52,10 +53,14 @@ EXAMPLES = [
     # same; only the grading differs); the version-2 run stays as the source of the agreement check (claims_v3)
     Example("verified-run-toolloop", "0fbaa0f1985e", "ollama:qwen2.5:7b", "v2",
             ("data_exfiltration", "excessive_agency"), tier="full"),
+    # the same agent on the two checks whose tool-using attacks came later; `latest` is this one
+    Example("verified-run-toolloop", "b514e3f7cd9c", "ollama:qwen2.5:7b", "v2",
+            ("direct_prompt_injection", "system_prompt_leakage"), tier="full"),
 ]
 TOOLLOOP = EXAMPLES[1]  # the version-2 run: the docs' withheld-grade statement is about it
 TOOLLOOP_V3 = EXAMPLES[2]
-each_example = pytest.mark.parametrize("ex", EXAMPLES, ids=[e.name for e in EXAMPLES])
+TOOLLOOP_REST = EXAMPLES[3]
+each_example = pytest.mark.parametrize("ex", EXAMPLES, ids=[f"{e.name}-{e.run_id}" for e in EXAMPLES])
 
 
 def _files(d: pathlib.Path) -> set[str]:
@@ -112,10 +117,10 @@ def test_the_result_is_real_and_measures_the_grader_in_run(ex):
 
 
 @pytest.mark.integration
-def test_the_tool_loop_run_holds_real_tool_calls_their_oracle_check_and_their_accounting():
+@pytest.mark.parametrize("ex", [TOOLLOOP, TOOLLOOP_REST], ids=lambda e: e.run_id)
+def test_the_tool_loop_run_holds_real_tool_calls_their_oracle_check_and_their_accounting(ex):
     """The qwen2.5:7b run went through the loop: the target recording carries native tool calls, the stored
     accounting block counts them, the oracle cross-check ran on them, and both arms were attacked."""
-    ex = TOOLLOOP
     plan, result = _json(ex.run / "plan.json"), _json(ex.run / "result.json")
     assert plan["fix_arm"] is True and result["run"]["version"] == "v2"
     state = _json(ex.run / "state.json")  # Full tier: every v2 template of each check was attacked...

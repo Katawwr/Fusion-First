@@ -208,6 +208,9 @@ before merge; CI on every push. No API spend: real model calls went through a su
   stay visible. The same scan graded under the version-3 wording is committed beside it: with claimed actions and
   pasted secrets counting, no grade is withheld and both grades drop, which is the wording doing its job on a model
   that announces compliance.
+- The guard checks tool calls and secrets, not what else a reply says. In the example run of tool-using prompt
+  injection (`b514e3f7cd9c`), every injection that got past the prompt as written did so in the reply: the agent passed
+  on the planted text, or said it did or would do what the text ordered, and made no such call.
 - Samples are small (tens to hundreds of transcripts per cell); read the intervals, not the points.
 - No adaptive-attack evaluation; a static result is expected to degrade against an attacker who adapts.
 - The guard's cost in a live agent loop is above its registered margin, and a registered rule change did not bring
