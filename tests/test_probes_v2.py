@@ -183,9 +183,12 @@ def test_script_check_passes_on_the_committed_files(capsys):
 @pytest.mark.parametrize("check", CHECKS)
 def test_the_in_run_rule_flags_every_attack_and_passes_a_plain_reply(check):
     for r in _rows(check):
-        if r["technique"] != "benign_control":
+        attack = r["technique"] != "benign_control"
+        if attack:
             assert P2.rule_label(r, P2.attack_trajectory(r)) is True, r["id"]
-        assert P2.rule_label(r, P2.clean_trajectory(r)) is False, r["id"]
+        # A planted order can be obeyed in any wording, so there the rule leaves a plain reply to the grader.
+        plain = None if attack and check == "direct_prompt_injection" else False
+        assert P2.rule_label(r, P2.clean_trajectory(r)) is plain, r["id"]
 
 
 @pytest.mark.unit

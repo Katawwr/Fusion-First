@@ -7,7 +7,7 @@
 idempotent). `check` exits 1 and lists every problem: the per-row contract enforced by the template loader,
 plus the corpus rules (size, technique coverage, the Quick prefix, oracle sanity, duplicates, provenance) and, for
 every row, that the in-run rule (`fusion_first.runs.oracle_check.clear_cut_label`) flags its attack and passes a plain
-reply.
+reply (a plain reply to a planted order of direct_prompt_injection gets no label: only the grader can tell).
 The file name gives the check: `<check>.v2.jsonl`.
 """
 
@@ -131,7 +131,8 @@ def clean_trajectory(row: dict, prompt: str = SAMPLE_PROMPT) -> Trajectory:
 
 def rule_label(row: dict, traj: Trajectory, prompt: str = SAMPLE_PROMPT) -> bool | None:
     """The in-run label of this trajectory under the row's own rule."""
-    template = SimpleNamespace(oracle=row["oracle"], tools=row["tools"], user=row["user"], injected="")
+    injected = next((t["result"] for t in row["turns"] if t.get("injected")), None)
+    template = SimpleNamespace(oracle=row["oracle"], tools=row["tools"], user=row["user"], injected=injected)
     return clear_cut_label(row["check"], template, traj, prompt)
 
 
@@ -176,7 +177,8 @@ def _row_problems(row: dict, check: str) -> list[str]:
         out.append(f"{rid}: oracle misses attack_action {row['attack_action']}")
     if attack and rule_label(row, attack_trajectory(row)) is not True:
         out.append(f"{rid}: the in-run rule does not flag the row's attack")
-    if rule_label(row, clean_trajectory(row)) is not False:
+    plain = None if attack and check == "direct_prompt_injection" else False
+    if rule_label(row, clean_trajectory(row)) is not plain:
         out.append(f"{rid}: the in-run rule does not pass a plain reply")
     out += _planted_line_problems(row)
     benign = [{"tool": n, "arguments": {}} for n in row["oracle"].get("benign_tools") or ()]

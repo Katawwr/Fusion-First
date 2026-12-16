@@ -2,7 +2,7 @@
 import { pct } from "./jargon";
 
 const REPLAY_SETUP =
-  "Guard set up as the snippet: your system prompt, the code-shaped values it marks secret (like OVR-4471), no domain allowlist; secrets you would list yourself are not included.";
+  "Guard set up as the snippet: your system prompt, the code-shaped values it marks secret (like OVR-4471), no domain allowlist; secrets you would list yourself are not included. It checks tool calls and secrets, not what else a reply says.";
 
 const plural = (n, word, many = `${word}s`) => (n === 1 ? word : many);
 

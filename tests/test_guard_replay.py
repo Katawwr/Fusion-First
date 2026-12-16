@@ -174,6 +174,7 @@ def test_the_sentence_names_checks_left_out_for_a_withheld_grade():
 @pytest.mark.unit
 def test_the_replay_says_how_its_guard_was_set_up():
     assert "no domain allowlist" in REPLAY_SETUP and "marks secret" in REPLAY_SETUP
+    assert "not what else a reply says" in REPLAY_SETUP  # an injection can win there, out of the guard's sight
 
 
 _FIXTURE = json.loads((Path(__file__).resolve().parents[1] / "frontend" / "src" / "lib"

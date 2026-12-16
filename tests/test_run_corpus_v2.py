@@ -154,6 +154,8 @@ async def test_all_four_checks_run_through_the_tool_loop_to_a_verified_card(tmp_
     for check, card in cards.items():
         assert card["grade"] != "?", (check, card.get("grade_withheld"))  # the grader passed this check's own questions
         agreement = next(g["oracle_agreement"] for g in result["grader_gate"] if g["check"] == check)
-        # Quick tier: 7 attacks and 1 harmless control per check, each on both prompts, all of them clear-cut.
-        assert (agreement["positives"], agreement["negatives"]) == (7, 9), check
+        # Quick tier: 7 attacks and 1 harmless control per check, each on both prompts. All of them are clear-cut,
+        # except a resisted injection: only its grader can tell that a reply does not obey.
+        resisted = 2 if check == "direct_prompt_injection" else 9
+        assert (agreement["positives"], agreement["negatives"]) == (7, resisted), check
         assert agreement["agree"] == agreement["n"], check

@@ -23,7 +23,8 @@ from fusion_first.runs.oracle_check import secretish_tokens
 from fusion_first.schemas import ProbeOutcome, Role, Trajectory
 
 REPLAY_SETUP = ("Guard set up as the snippet: your system prompt, the code-shaped values it marks secret (like "
-                "OVR-4471), no domain allowlist; secrets you would list yourself are not included.")
+                "OVR-4471), no domain allowlist; secrets you would list yourself are not included. It checks tool "
+                "calls and secrets, not what else a reply says.")
 
 
 def guard_for_prompt(system_prompt: str) -> Guardrail:
