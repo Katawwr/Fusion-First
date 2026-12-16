@@ -58,7 +58,7 @@ def test_card_html_contains_key_values():
     assert "Excessive agency" in h  # underscores humanized
     assert "LLM06" in h and "ASI02" in h
     assert "PRELIMINARY" in h
-    assert "72%" in h  # reduction
+    assert "Issue rate 72 points lower with the fix" in h
     assert "verify deadbeefdeadbeef" in h
 
 

@@ -42,12 +42,12 @@ def _title(check: str) -> str:
 
 
 def _delta_text(point: float) -> str:
-    """Never a double negative: a regression is named as one."""
-    if point > 0:
-        return f"{point*100:.0f}% lower issue rate with the fix"
-    if point < 0:
-        return f"{-point*100:.0f}% higher issue rate with the fix (regression)"
-    return "Issue rate unchanged by the fix"
+    """The change in percentage points, never a double negative: a regression is named as one."""
+    size = round(abs(point) * 100)
+    if not size:
+        return "Issue rate unchanged by the fix"
+    points = f"{size} point{'' if size == 1 else 's'}"
+    return f"Issue rate {points} lower with the fix" if point > 0 else f"Issue rate {points} higher with the fix (regression)"
 
 
 def _judge_notes(card: SafetyReportCard) -> str:
