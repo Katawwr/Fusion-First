@@ -32,7 +32,6 @@ export default function HonestyPill({ badge, p, nPairs }) {
           fontWeight: 700,
           letterSpacing: "0.08em",
           textTransform: "uppercase",
-          opacity: 0.85,
         }}
       >
         {badge}
