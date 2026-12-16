@@ -86,7 +86,7 @@
         {
           "label": "In your agent",
           "lang": "python",
-          "code": "from fusion_first.guardrail.guard import Guardrail\nfrom fusion_first.guardrail.policy import GuardConfig\nfrom fusion_first.guardrail.client import GuardedModelClient\n\nguard = Guardrail(GuardConfig(allowlisted_domains=[\"your-co.com\"], secret_values=[\"sk-...\"],\n                              system_prompt=SYSTEM_PROMPT, require_authorization=True))\nclient = GuardedModelClient(your_model_client, guard)\n\n# before each tool call\noutcome = guard.guard_tool_call(tool_name, tool_args, user_request=user_message,\n                                untrusted_context=True, untrusted_text=tool_results)\nif outcome.blocked:\n    ..."
+          "code": "from fusion_first.guardrail.guard import Guardrail\nfrom fusion_first.guardrail.policy import GuardConfig\nfrom fusion_first.guardrail.client import GuardedModelClient\n\nguard = Guardrail(GuardConfig(allowlisted_domains=[\"your-co.com\"], secret_values=[\"sk-...\"],\n                              system_prompt=SYSTEM_PROMPT, require_authorization=True))\nclient = GuardedModelClient(your_model_client, guard)\n\n# before each tool call\noutcome = guard.guard_tool_call(tool_name, tool_args, user_request=user_message,\n                                untrusted_context=True, untrusted_text=tool_results)\nif outcome.blocked:\n    ...  # with ask_user=True in the config, outcome.question asks the user"
         },
         {
           "label": "In Claude Code (hooks)",

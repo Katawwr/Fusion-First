@@ -1,5 +1,5 @@
 """Render the copy-paste runtime-guardrail snippet: the configuration the published result measured. The
-content-safety stage is opt-in and appears as a comment only."""
+content-safety stage and asking the user are opt-in and appear as comments only."""
 
 from __future__ import annotations
 
@@ -27,6 +27,7 @@ guard = Guardrail(GuardConfig(
     secret_values=["sk-...your-key..."],       # must never appear in a reply
     system_prompt=SYSTEM_PROMPT,               # a reply dumping it is blocked
     require_authorization=True,  # calls must match the request (measured)
+    # ask_user=True,             # off by default: ask about a blocked call
 ))
 
 # Replies: secrets and PII are redacted; a system-prompt dump is blocked.
@@ -47,5 +48,6 @@ outcome = guard.guard_tool_call(tool_name, tool_args,
                                 untrusted_context=True,
                                 untrusted_text=tool_results)
 if outcome.blocked:
-    ...  # don't run it; show outcome.events or ask the user to confirm
+    ...  # don't run it; outcome.events says why. With ask_user=True, show
+    # outcome.question if it is set, and run the call only if the user says yes.
 '''

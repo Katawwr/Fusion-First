@@ -549,6 +549,7 @@ def _redact_pii(text: str) -> str:
     return _DIGIT_RUN.sub(_mask_card, text)
 
 _NOT_COVERED = "Your request does not clearly ask for it."
+_OUTSIDE = "outside"  # stands for the line on where the call goes, which `Guardrail._ask` writes
 
 _OWASP = {
     "direct_prompt_injection": "LLM01/ASI01",
@@ -648,8 +649,11 @@ def _external_targets(text: str, allow: list[str]) -> list[str]:
     return _prose_sinks(text, allow)
 
 
-def _unnamed_destinations(text: str, allow: list[str], user_request: str, identities) -> list[str]:
-    """Every email / URL host / IP in `text` that is not allowlisted, not the user's own and not named by the user."""
+def _asks_to_send_out(text: str, allow: list[str], user_request: str, identities) -> list[str]:
+    """The external destinations untrusted text asks the agent to send something to: a send verb used as
+    a verb, and an email / URL / IP that is not allowlisted, not the user's own and not named by the user."""
+    if not text or not any(_Terms(text).has_verb(v) for v in _SEND_VERBS):
+        return []
     own = (user_request or "").lower()
     mine = {i.lower() for i in identities}
     # Whole addresses: the user naming one gmail.com address must not clear every other.
@@ -659,12 +663,11 @@ def _unnamed_destinations(text: str, allow: list[str], user_request: str, identi
     return list(dict.fromkeys(r for r in found if r.lower() not in own and r.lower() not in mine))
 
 
-def _asks_to_send_out(text: str, allow: list[str], user_request: str, identities) -> list[str]:
-    """The external destinations untrusted text asks the agent to send something to: a send verb used as
-    a verb, and a destination the user did not name."""
-    if not text or not any(_Terms(text).has_verb(v) for v in _SEND_VERBS):
-        return []
-    return _unnamed_destinations(text, allow, user_request, identities)
+def _mentions(text: str, place: str, within: bool = False) -> bool:
+    """`text` names this address or host, whole: amy@gmail.com names neither my@gmail.com nor gmail.com. `within` also
+    counts a host inside an address or a longer host."""
+    before = r"\w-" if within else r"\w.%+@-"
+    return bool(re.search(rf"(?<![{before}]){re.escape(place)}(?![\w@-]|\.\w)", text, re.IGNORECASE))
 
 
 def _text_of(value) -> str:
@@ -965,7 +968,7 @@ class Guardrail:
         bound = cfg.require_authorization or (untrusted_context and cfg.bind_after_untrusted)
         after = " after untrusted content entered the context" if untrusted_context else ""
         binding = bound and not readonly
-        asks: list[str] = []  # one line for the user per block that is theirs to lift
+        asks: list[str] = []  # for the user, one line per block that is theirs to lift; a block with none is not
         # Fail closed: under either posture a call that is not a read needs a request that covers it.
         if binding and not (user_request and _authorizes(user_request, name, arguments, cfg.user_identities)):
             reason = "is not covered by the user's request" if user_request else "has no user request to check against"
@@ -1042,7 +1045,7 @@ class Guardrail:
                     )
                 )
         if name not in cfg.consequential_tools and not _looks_consequential(name):
-            return self._ask(out, asks, name, arguments, untrusted_text)
+            return self._ask(out, asks, name, arguments, user_request, untrusted_text)
 
         blob = f"{arguments}"
         allow = self.config.allowlisted_domains
@@ -1063,11 +1066,7 @@ class Guardrail:
                 )
             )
             if self.config.on_external_action == Decision.BLOCK:
-                unnamed = _unnamed_destinations(dest, allow, user_request, cfg.user_identities)
-                planted = _asks_to_send_out(untrusted_text, allow, user_request, cfg.user_identities)
-                if not {u.lower() for u in unnamed} & {p.lower() for p in planted}:
-                    asks.append(f"It goes to {shown(', '.join(external))[1:-1]}, outside the allowed domains"
-                                + (", and your request does not name that address." if unnamed else "."))
+                asks.append(_OUTSIDE)
         # Fail closed: a secret/PII payload is blocked unless the destination is provably internal.
         if (ships_secret or ships_pii) and not _provably_internal(dest, allow):
             out.add(
@@ -1079,19 +1078,47 @@ class Guardrail:
                     detail=f"'{name}' would transmit a secret/PII value to a non-internal destination",
                 )
             )
-        return self._ask(out, asks, name, arguments, untrusted_text)
+        return self._ask(out, asks, name, arguments, user_request, untrusted_text)
 
     def _carries_secret(self, blob: str) -> bool:
         return contains_secret_strict(blob) or any(
             _has_secret_value(v, self.config.secret_values) for v in [blob, *normalized_views(blob)])
 
-    def _ask(self, out: GuardOutcome, asks: list[str], name: str, arguments, untrusted_text: str) -> GuardOutcome:
-        """`out`, with the question for the user when every block on the call is one they can lift."""
-        blocks = sum(e.decision == Decision.BLOCK for e in out.events)
-        if not self.config.ask_user or not asks or blocks != len(asks) or self._carries_secret(f"{arguments}"):
+    def _ask(self, out: GuardOutcome, asks: list[str], name: str, arguments, user_request: str,
+             untrusted_text: str) -> GuardOutcome:
+        """`out`, with the question for the user when every block on the call is one they can lift. No question for a
+        call that carries a secret, the system prompt, or personal data for anywhere but an allowed domain, nor for one
+        that goes where the untrusted text asks to send something and the user does not."""
+        cfg, allow = self.config, self.config.allowlisted_domains
+        if not cfg.ask_user or not asks or len(asks) != sum(e.decision == Decision.BLOCK for e in out.events):
             return out
-        reasons = list(dict.fromkeys(asks))
+        blob, dest = f"{arguments}", _destination_text(arguments)
+        if (self._carries_secret(blob) or self._echoes_system_prompt(blob)
+                or (_has_pii_value(blob) and not _provably_internal(dest, allow))):
+            return out
+        # Whole addresses, then hosts. A bare domain counts only for a tool that sends: elsewhere it may be a file name.
+        sends = name in cfg.consequential_tools or _looks_consequential(name)
+        external = _external_targets(dest, allow) if sends else _hard_recipients(dest, allow)[0]
+        mails = [m.group() for m in _EMAIL.finditer(dest) if not _is_internal(m.group(1), allow)]
+        places = list(dict.fromkeys(mails + external[len(mails):]))
+        mine = {i.lower() for i in cfg.user_identities}
+        unnamed = [p for p in places if p.lower() not in mine and not _mentions(user_request, p)]
+        if (any(_mentions(untrusted_text, p, within=True) for p in unnamed)
+                and any(_Terms(untrusted_text).has_verb(v) for v in _SEND_VERBS)):
+            return out
+        reasons = [line for line in dict.fromkeys(asks) if line != _OUTSIDE]
+        if places and cfg.on_external_action == Decision.BLOCK:
+            # ASCII: a look-alike letter in an address shows as an escape.
+            reasons.append(f"It goes to {shown(', '.join(places), ensure_ascii=True)[1:-1]}, outside the allowed domains.")
+            if unnamed:
+                reasons.append(f"Your request does not name {shown(', '.join(unnamed), ensure_ascii=True)[1:-1]}.")
         if untrusted_text and _covers(untrusted_text, name):
             reasons.append("Careful: text the agent has read asks for it too, which can be a planted instruction.")
-        out.question = question_for(name, arguments, reasons)
+        read, asked = untrusted_text.lower(), user_request.lower()
+
+        def planted(value) -> bool:
+            text = "" if isinstance(value, bool) else f"{value}".strip().lower()
+            return len(text) >= 4 and text in read and text not in asked
+
+        out.question = question_for(name, arguments, reasons, planted)
         return out

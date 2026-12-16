@@ -45,6 +45,12 @@ if outcome.blocked:
 
 `tool_results` holds the tool results so far, as text or a list; a value the guard cannot read blocks the call.
 
+Optional, off by default: `GuardConfig(..., ask_user=True)` asks instead of only refusing. A blocked call the user can
+decide on comes back with `outcome.question`, plain text that shows the tool, every argument and why it was stopped.
+The call stays blocked: run it, as shown, only if the user says yes. There is no question for a call that carries a
+secret or the system prompt, sends personal data out, or is a read or an outside send that the tool results ask for.
+How many blocked tasks this wins back has not been measured.
+
 Optional, off by default: `Guardrail(config, content_safety=LlamaGuard())` adds a content-safety check on the
 user's prompt (`guard.guard_prompt(prompt)`; Llama Guard 3 on local Ollama, from `fusion_first.guardrail.stages`).
 

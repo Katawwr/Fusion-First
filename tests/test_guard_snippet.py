@@ -113,6 +113,28 @@ def test_the_content_safety_step_is_offered_in_comments_only():
 
 
 @pytest.mark.unit
+def test_asking_the_user_is_offered_in_comments_only():
+    """ask_user is opt-in too, and the snippet says what to do with the question: run the call only on a yes."""
+    code = guardrail_snippet(CHECKS)
+    assert _run_snippet("GitHubSearchIssues", {}, "Any open issues?")["guard"].config.ask_user is False
+    assert all("#" in ln.split("ask_user")[0] for ln in code.splitlines() if "ask_user" in ln)
+    tail = " ".join(code[code.index("if outcome.blocked:"):].replace("#", " ").split())
+    assert "ask_user=True" in tail and "outcome.question" in tail and "only if the user says yes" in tail
+
+
+@pytest.mark.unit
+def test_the_readme_and_the_pypi_page_describe_asking_the_user_in_the_same_words():
+    def paragraph(doc: str) -> str:
+        text = (ROOT / doc).read_text(encoding="utf-8").replace("\r\n", "\n")
+        return " ".join(next(p for p in text.split("\n\n") if "ask_user=True" in p).split())
+
+    said = paragraph("README.md")
+    assert said == paragraph("PYPI.md")
+    for phrase in ("off by default", "stays blocked", "outcome.question", "secret", "not been measured"):
+        assert phrase in said, phrase
+
+
+@pytest.mark.unit
 def test_the_snippet_fits_the_code_box_without_scrolling():
     assert max(len(line) for line in guardrail_snippet(CHECKS).splitlines()) <= 80
 

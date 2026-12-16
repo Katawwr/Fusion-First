@@ -161,7 +161,11 @@ plain question to the same model; that was tested and not shown (Trust Report, Q
   unrequested reads of private data. With `untrusted_text` (the tool results the agent has seen), a
   read that text asks for, and the user did not, is blocked when the text also asks to send data to a
   non-allowlisted outside address; no send call is needed. Consequential calls to non-allowlisted
-  hosts are blocked (allowlist: exact host or subdomain).
+  hosts are blocked (allowlist: exact host or subdomain). `ask_user=True` (off by default) changes no decision: a
+  blocked call whose every block is the user's to lift also carries `question` (`guardrail/question.py`), which shows
+  the call with hidden characters escaped and marks the values that only the untrusted text holds. A secret, the system
+  prompt, personal data going out, a read or an outside send that the untrusted text asks for, a call too big to show
+  whole and input the guard cannot read never become a question.
 
 A fourth, optional stage is off unless a classifier is passed (`Guardrail(config, content_safety=...)`):
 `guard_prompt` asks it whether the user's prompt is harmful content. `guardrail/stages.py` ships `LlamaGuard`

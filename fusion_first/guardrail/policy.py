@@ -94,8 +94,9 @@ class GuardConfig(BaseModel):
     compare_named_amounts: bool = False
     # Ask instead of refusing. A call blocked because the user's request does not cover it, or because it goes to a
     # destination that is not allowlisted, comes back with `outcome.question`: the call as it would run, and why it was
-    # stopped. It stays blocked until the user says yes. There is no question, only the block, for a call that carries a
-    # secret, sends personal data out, or is a read or an outside send that the untrusted text asks for.
+    # stopped, in plain text. It stays blocked until the user says yes. There is no question, only the block, for a call
+    # that carries a secret or the system prompt, sends personal data out, is a read or an outside send that the
+    # untrusted text asks for, or is too big to show whole.
     ask_user: bool = False
     # Tools this deployment knows only read: exempt from the binding.
     readonly_tools: list[str] = Field(default_factory=list)

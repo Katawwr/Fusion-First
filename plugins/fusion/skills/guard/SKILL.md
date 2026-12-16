@@ -27,6 +27,9 @@ there (Trust Report).
   text also asks to send data to a non-allowlisted outside address; reads the user asked for pass.
   Consequential calls to a non-allowlisted host are blocked; an allowlist entry matches the exact host
   or a subdomain, and the user's own addresses are not exempt unless allowlisted.
+  `ask_user=True` also returns `question` for a blocked call the user can decide on. Show it to the user as it
+  is and run the call only if they say yes; never answer it yourself.
 
-Pick the autonomy level with the user. Supervised holds consequential actions for a human.
+Pick the autonomy level with the user. Supervised holds consequential actions for a human
+(`GuardConfig(..., ask_user=True)`: `outcome.question`, and the call stays blocked until a yes).
 Autonomous runs unattended but still redacts leaks.
