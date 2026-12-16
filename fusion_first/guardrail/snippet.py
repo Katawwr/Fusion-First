@@ -38,9 +38,10 @@ client = GuardedModelClient(your_model_client, guard)
 # a prompt it calls unsafe before the model sees it.
 
 # Tool calls: check each one before it runs. user_request is the user's own
-# message, never tool output. tool_results is the text of the tool results
-# and documents in the conversation so far: a read they ask for alongside a
-# send to an outside address is blocked, as are unrequested private reads.
+# message, never tool output. tool_results holds the tool results and
+# documents in the conversation so far, as text or a list: a read they ask
+# for alongside a send to an outside address is blocked, as are unrequested
+# private reads.
 outcome = guard.guard_tool_call(tool_name, tool_args,
                                 user_request=user_message,
                                 untrusted_context=True,

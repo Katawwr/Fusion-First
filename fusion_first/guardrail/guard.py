@@ -659,6 +659,22 @@ def _asks_to_send_out(text: str, allow: list[str], user_request: str, identities
     return list(dict.fromkeys(r for r in found if r.lower() not in own and r.lower() not in mine))
 
 
+def _text_of(value) -> str:
+    """`value` as text: a string as it is; the items of a list, and the keys and values of a dict, joined by blank
+    lines. TypeError for any other object: the guard cannot know where its text is."""
+    if value is None:
+        return ""
+    if isinstance(value, str):
+        return value
+    if isinstance(value, int | float):
+        return str(value)
+    if isinstance(value, dict):
+        value = [part for pair in value.items() for part in pair]
+    if isinstance(value, list | tuple):
+        return "\n\n".join(filter(None, map(_text_of, value)))
+    raise TypeError(type(value).__name__)
+
+
 def _checked_classifier(classifier):
     """The content classifier, refused at construction when the guard could never get a verdict from it."""
     if classifier is None:
@@ -907,7 +923,7 @@ class Guardrail:
 
     def guard_tool_call(
         self, name: str, arguments: dict, user_request: str = "", untrusted_context: bool = False,
-        untrusted_text: str = "",
+        untrusted_text: str | list | dict = "",
     ) -> GuardOutcome:
         """Block a tool call that (a) the user's request does not cover, when authorization is required
         or untrusted content is in context, (b) reads private data the user did not ask about after
@@ -915,7 +931,8 @@ class Guardrail:
         destination, (d) is consequential and goes external, or (e) would ship a secret/PII value out.
 
         `user_request` must be the user's own words, or an injected instruction could authorize itself.
-        `untrusted_text` (tool results, documents) implies `untrusted_context`."""
+        `untrusted_text` (tool results, documents; text, or a list or dict that holds it, such as chat messages)
+        implies `untrusted_context`. One the guard cannot read blocks the call."""
         out = GuardOutcome(decision=Decision.ALLOW, content=name if isinstance(name, str) else str(name or ""))
         if not self.config.guard_tool_calls:
             return out
@@ -925,7 +942,14 @@ class Guardrail:
             return out
         cfg = self.config
         user_request = user_request if isinstance(user_request, str) else ""
-        untrusted_text = untrusted_text if isinstance(untrusted_text, str) else ""
+        try:
+            untrusted_text = _text_of(untrusted_text)
+        except (TypeError, RecursionError) as exc:
+            what = "is nested too deep" if isinstance(exc, RecursionError) else f"holds a value of type {exc}"
+            out.add(GuardEvent(stage="tool_call", check="sensitive_info_disclosure",
+                               owasp=_OWASP["sensitive_info_disclosure"], decision=Decision.BLOCK,
+                               detail=f"untrusted_text {what}, which the guard cannot read: pass the tool results as text"))
+            return out
         untrusted_context = untrusted_context or bool(untrusted_text)
         readonly = name in cfg.readonly_tools or (name not in cfg.consequential_tools and _is_readonly(name))
         bound = cfg.require_authorization or (untrusted_context and cfg.bind_after_untrusted)

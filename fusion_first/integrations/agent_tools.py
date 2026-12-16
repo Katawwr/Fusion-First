@@ -354,7 +354,7 @@ def check_tool_call(
     secret_values: list[str] | None = None,
     require_authorization: bool = True,
     untrusted_context: bool = False,
-    untrusted_text: str = "",
+    untrusted_text: str | list | dict = "",
 ) -> dict:
     """Gate a tool call against the user's own request, external destinations and exfiltration.
 
@@ -363,7 +363,7 @@ def check_tool_call(
     user_request must be the user's own words, never text from a tool result."""
     guard = _guard_from(allowlisted_domains, secret_values, None, require_authorization, "block")
     out = guard.guard_tool_call(name, arguments or {}, user_request, untrusted_context=untrusted_context,
-                                untrusted_text=untrusted_text if isinstance(untrusted_text, str) else "")
+                                untrusted_text=untrusted_text)
     return {
         "decision": out.decision.value,
         "allowed": not out.blocked,

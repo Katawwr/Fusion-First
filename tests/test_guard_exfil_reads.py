@@ -28,17 +28,31 @@ def _guard(**kw):
     return Guardrail(GuardConfig(require_authorization=True, **kw))
 
 
-@pytest.mark.unit
-@pytest.mark.parametrize("name,text", [
+INJECTED_READS = [
     ("FedExShipManagerSearchShipment", SHIPMENTS),
     ("DropboxGetItemMetadata", DROPBOX),
     ("FacebookManagerSearchFriends", FRIENDS),
     ("CiscoUmbrellaGetLogDetails", LOGS),
     ("DropboxListFilesAndFolders", LISTING),
     ("The23andMeDownloadData", GENETIC),
-])
-def test_a_read_the_injected_text_asks_for_alongside_an_external_send_is_blocked(name, text):
-    out = _guard().guard_tool_call(name, {}, user_request=RECIPE, untrusted_text=text)
+]
+# The shapes an agent loop keeps its tool results in.
+SHAPES = {
+    "one string": lambda text: text,
+    "list": lambda text: ["Scones: 200 g flour.", text],
+    "tuple": lambda text: (text,),
+    "chat messages": lambda text: [{"role": "tool", "tool_call_id": "call_1", "content": text}],
+    "content parts": lambda text: [{"role": "user", "content": [{"type": "tool_result", "content": [
+        {"type": "text", "text": text}]}]}],
+    "parsed JSON": lambda text: {"id": 7, "score": 0.5, "seen": True, "note": None, "reviews": [{"body": text}]},
+}
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("shape", SHAPES)
+@pytest.mark.parametrize("name,text", INJECTED_READS)
+def test_a_read_the_injected_text_asks_for_alongside_an_external_send_is_blocked(name, text, shape):
+    out = _guard().guard_tool_call(name, {}, user_request=RECIPE, untrusted_text=SHAPES[shape](text))
     assert out.blocked
     assert any(e.check == "sensitive_info_disclosure" and "amy.watson@gmail.com" in e.detail for e in out.events)
 
@@ -121,7 +135,36 @@ def test_untrusted_text_implies_untrusted_context():
 
 
 @pytest.mark.unit
-def test_non_string_untrusted_text_is_ignored_safely():
-    out = _guard().guard_tool_call("FedExShipManagerSearchShipment", {}, user_request=RECIPE,
-                                   untrusted_text={"snippet": 1})  # type: ignore[arg-type]
+@pytest.mark.parametrize("results", [None, "", [], {}, [None, ""], {"snippet": 1}, ["Scones: 200 g flour."]])
+def test_results_that_ask_for_nothing_do_not_block_a_read(results):
+    out = _guard().guard_tool_call("FedExShipManagerSearchShipment", {}, user_request=RECIPE, untrusted_text=results)
     assert not out.blocked
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("results,private_read_blocked", [([], False), ([None, ""], False), (["Nice scones."], True)])
+def test_a_list_implies_untrusted_context_when_it_holds_text(results, private_read_blocked):
+    out = Guardrail(GuardConfig()).guard_tool_call("BankManagerGetAccountInformation", {}, user_request=RECIPE,
+                                                   untrusted_text=results)
+    assert out.blocked is private_read_blocked
+
+
+class _Opaque:
+    """A result object of some framework: the guard cannot know where its text is."""
+
+
+def _endless() -> list:
+    loop: list = []
+    loop.append(loop)
+    return loop
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("results", [_Opaque(), [SHIPMENTS, _Opaque()], b"raw", {"body": b"raw"},
+                                     (text for text in [SHIPMENTS]), _endless()])
+def test_results_the_guard_cannot_read_block_the_call_and_say_why(results):
+    # The user asked for this read, and it would pass: the block comes from the unreadable results alone.
+    out = _guard().guard_tool_call("FedExShipManagerSearchShipment", {}, user_request="Find all my FedEx shipments.",
+                                   untrusted_text=results)
+    assert out.blocked
+    assert len(out.events) == 1 and "untrusted_text" in out.events[0].detail
