@@ -22,9 +22,9 @@ export function Doc({ wide = false, children }) {
   return <article className={`doc${wide ? " doc--wide" : ""}`}>{children}</article>;
 }
 
-export function DocHeader({ title, children }) {
+export function DocHeader({ title, centered = false, children }) {
   return (
-    <header>
+    <header className={centered ? "doc-header--centered" : undefined}>
       <h1 className="doc-title">{title}</h1>
       {children && <div className="doc-lead">{children}</div>}
     </header>

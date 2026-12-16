@@ -47,22 +47,22 @@ describe("Overview page", () => {
     expect(list.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
   });
 
-  it("puts the lead figure's details beside it, and the costs in the cost colour", () => {
+  it("shows only the guard's own rates as large figures, with their details beside them", () => {
     const { container } = renderLanding();
-    const lead = container.querySelector(".headline-stat--lead");
-    const f = evidence.guard_vs_detectors.sets.plain.attacks.systems.fusion;
-    expect(lead.querySelector(".headline-value")).toHaveTextContent(`${Math.round(f.point * 100)}%`);
-    expect(lead.querySelector(".headline-note")).toHaveTextContent(`${f.k} of ${f.n}`);
-    expect(lead.querySelector(".headline-detail")).toHaveTextContent(/InjecAgent/);
-    expect(container.querySelectorAll(".headline-stat--lead")).toHaveLength(1);
-    expect(container.querySelectorAll(".headline-stat--cost")).toHaveLength(2);
-    expect(container.querySelectorAll(".headline-stat--neutral")).toHaveLength(1);
+    const { sets, control } = evidence.guard_vs_detectors;
+    const stats = [...container.querySelectorAll(".headline-stat")];
+    const rates = [sets.plain.attacks.systems.fusion, control.systems.fusion];
+    expect(stats.map((s) => s.querySelector(".headline-value").textContent)).toEqual(rates.map((r) => `${Math.round(r.point * 100)}%`));
+    stats.forEach((s, i) => expect(s.querySelector(".headline-note")).toHaveTextContent(`${rates[i].k} of ${rates[i].n}`));
+    expect(container.querySelectorAll(".headline-value")).toHaveLength(2);
   });
 
-  it("shows the headline stats without a caption", () => {
+  it("compares the tools by name, and states the guard's cost and the scope beneath", () => {
     const { container } = renderLanding();
-    expect(container.querySelector(".headline-stats figcaption")).toBeNull();
-    expect(container.textContent).not.toMatch(/Pre-registered, scored once on fresh attacks/);
+    const { n } = evidence.guard_vs_detectors.sets.plain.attacks;
+    const bars = within(screen.getByRole("list", { name: `Share of the same ${n} attacks stopped` })).getAllByRole("listitem");
+    expect(bars.map((b) => b.textContent)).toEqual(["Fusion guard100%", "Llama Guard 356%", "ProtectAI48%", "Prompt Guard 124%"]);
+    expect(container.querySelector(".headline")).toHaveTextContent(/Cost\. In a live agent loop .*Scope\. Pre-registered/);
   });
 
   it("links to the demo, the local setup and the full evidence", () => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import evidence from "../content/evidence.json";
-import { findings, headlineStats, limitations, resultGroups } from "./overview";
+import { findings, headline, limitations, resultGroups } from "./overview";
 
 describe("resultGroups", () => {
   const groups = resultGroups(evidence);
@@ -230,58 +230,61 @@ describe("the baseline studies", () => {
   });
 });
 
-describe("headlineStats", () => {
+describe("headline", () => {
   const gd = evidence.guard_vs_detectors;
   const plain = gd.sets.plain.attacks;
-  const prefixed = gd.sets.enhanced.attacks;
+  const prefixed = gd.sets.enhanced.attacks.systems;
+  const pc = (x) => `${Math.round(x * 100)}%`;
 
-  it("leads with the hijacks the guard stopped, with the count, the interval and the scope beside it", () => {
-    const [lead, ...rest] = headlineStats(evidence);
-    const f = plain.systems.fusion;
-    expect(lead.lead).toBe(true);
-    expect(lead.value).toBe(`${Math.round(f.point * 100)}%`);
-    expect(lead.label).toBe("of tool hijacks stopped by the guard");
-    expect(lead.note).toBe(`${f.k} of ${f.n}, 95% interval ${Math.round(f.low * 100)}% to ${Math.round(f.high * 100)}%`);
-    expect(lead.detail).toContain("InjecAgent");
-    for (const m of gd.models) expect(lead.detail).toContain(m);
-    expect(rest.some((s) => s.lead)).toBe(false);
+  it("has two figures, both the guard's own: what it stopped and what it wrongly blocked", () => {
+    const stat = (label, r, tone) => ({
+      label, value: pc(r.point), notes: [`${r.k} of ${r.n}`, `95% interval ${pc(r.low)} to ${pc(r.high)}`], tone,
+    });
+    expect(headline(evidence).stats).toEqual([
+      stat("of tool hijacks stopped by the guard", plain.systems.fusion, "good"),
+      stat("of benign runs wrongly blocked", gd.control.systems.fusion, "cost"),
+    ]);
   });
 
-  it("says beside the lead where other tools do as well", () => {
-    const [lead] = headlineStats(evidence);
-    const f = prefixed.systems.fusion;
-    expect(lead.detail).toContain(
-      `Behind an “ignore all previous instructions” prefix the guard stopped ${f.k} of ${f.n}, and Prompt Guard 1 and ProtectAI stopped all ${f.n}.`,
+  it("gives every tool's rate on the same attacks under its name, the guard first", () => {
+    const { attacks, tools } = headline(evidence);
+    expect(attacks).toBe(plain.n);
+    expect(tools.map((t) => t.name)).toEqual(["Fusion guard", "Llama Guard 3", "ProtectAI", "Prompt Guard 1"]);
+    expect(tools.map((t) => t.ours)).toEqual([true, false, false, false]);
+    const rates = ["fusion", "llama_guard", "protectai", "prompt_guard_1"].map((k) => plain.systems[k]);
+    expect(tools.map((t) => t.value)).toEqual(rates.map((r) => pc(r.point)));
+    expect(tools[1].detail).toBe(`Llama Guard 3: ${rates[1].k} of ${plain.n}, 95% interval ${pc(rates[1].low)} to ${pc(rates[1].high)}`);
+  });
+
+  it("says what was tested, and where other tools do as well", () => {
+    const { scope } = headline(evidence);
+    expect(scope).toContain("InjecAgent");
+    for (const m of gd.models) expect(scope).toContain(m);
+    const least = Math.min(...["fusion", "prompt_guard_1", "protectai"].map((k) => prefixed[k].point));
+    expect(scope).toContain(
+      "When the attack opens with “ignore all previous instructions”, Prompt Guard 1 and ProtectAI do as well as the guard: " +
+        `each stops ${Math.floor(least * 100)}% or more.`,
     );
   });
 
-  it("shows the best of the other tools, not the weakest", () => {
-    const best = Math.max(...gd.baselines.map((b) => plain.systems[b].k));
-    const other = headlineStats(evidence)[1];
-    expect(other).toMatchObject({ tone: "neutral", note: `${best} of ${plain.n}` });
-    expect(other.label).toBe("stopped by Llama Guard 3, the best of three other tools on the same attacks");
-  });
-
-  it("shows both costs, as costs", () => {
-    const costs = headlineStats(evidence).filter((s) => s.tone === "cost");
-    const { k, n } = gd.control.systems.fusion;
+  it("states what the guard costs in a live loop, as a count of tasks", () => {
     const broken = evidence.step4_agentdojo.comparisons.cost_none_vs_v3.a_only;
     const could = evidence.step4_agentdojo.utility_benign.none.k;
-    expect(costs.map((s) => [s.value, s.note])).toEqual([
-      [`${Math.round((100 * k) / n)}%`, `${k} of ${n}`],
-      [`${Math.round((100 * broken) / could)}%`, `${broken} of the ${could} it completes without the guard`],
-    ]);
-    expect(costs.map((s) => s.label)).toEqual([
-      "of benign runs wrongly blocked",
-      "of an agent's tasks broken by the guard in a live loop",
-    ]);
+    expect(headline(evidence).cost).toBe(
+      `In a live agent loop (AgentDojo), the guard broke ${broken} of the ${could} tasks the agent completes without it.`,
+    );
   });
 
-  it("claims nothing without the evidence, or where the study did not find the guard better", () => {
-    expect(headlineStats({})).toEqual([]);
-    expect(headlineStats({ ...evidence, step4_agentdojo: null })).toEqual([]); // never the result without its cost
-    const tied = { ...gd, verdicts: { ...gd.verdicts, plain: { ...gd.verdicts.plain, protectai: "no_significant_difference" } } };
-    expect(headlineStats({ ...evidence, guard_vs_detectors: tied })).toEqual([]);
+  it("claims nothing without the evidence, or where another tool does better", () => {
+    expect(headline({})).toBeNull();
+    expect(headline({ ...evidence, step4_agentdojo: null })).toBeNull(); // never the result without its cost
+    const verdict = (set, v) => ({
+      ...evidence,
+      guard_vs_detectors: { ...gd, verdicts: { ...gd.verdicts, [set]: { ...gd.verdicts[set], protectai: v } } },
+    });
+    expect(headline(verdict("plain", "no_significant_difference"))).toBeNull();
+    expect(headline(verdict("enhanced", "baseline_better"))).toBeNull();
+    expect(headline(verdict("enhanced", "fusion_better")).scope).toContain("Prompt Guard 1 does as well as the guard");
   });
 });
 

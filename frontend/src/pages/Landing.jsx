@@ -6,7 +6,7 @@ import evidence from "../content/evidence.json";
 import { Doc, DocHeader, DocSection, IntervalStrip } from "../components/doc";
 import RunLocally from "../components/doc/RunLocally";
 import { interval, points } from "../lib/evidence";
-import { findings, headlineStats, limitations, resultGroups } from "../lib/overview";
+import { findings, headline, limitations, resultGroups } from "../lib/overview";
 
 // Every number is rendered from the generated evidence (content/evidence.json); the page source carries none.
 
@@ -72,26 +72,51 @@ export function ResultsTable({ groups }) {
   );
 }
 
-function HeadlineStats({ stats }) {
-  if (!stats.length) return null;
+// The only large figures are the guard's own rates. Another tool's rate appears only as a bar under its name.
+function Headline({ data }) {
+  if (!data) return null;
   return (
-    <figure className="headline-stats">
-      <dl>
-        {stats.map((s) => (
-          <div key={s.label} className={`headline-stat headline-stat--${s.lead ? "lead" : s.tone}`}>
+    <figure className="headline">
+      <dl className="headline-stats">
+        {data.stats.map((s) => (
+          <div key={s.label} className={`headline-stat headline-stat--${s.tone}`}>
             <dt>{s.label}</dt>
             <dd className="headline-value">{s.value}</dd>
-            <dd className="headline-note">{s.note}</dd>
-            {s.detail && <dd className="headline-detail">{s.detail}</dd>}
+            {s.notes.map((n) => (
+              <dd key={n} className="headline-note">
+                {n}
+              </dd>
+            ))}
           </div>
         ))}
       </dl>
+      <div>
+        <p id="headline-tools" className="headline-title">
+          Share of the same {data.attacks} attacks stopped
+        </p>
+        <ul className="headline-tools" aria-labelledby="headline-tools">
+          {data.tools.map((t) => (
+            <li key={t.name} className={t.ours ? "is-ours" : undefined} title={t.detail}>
+              <span>{t.name}</span>
+              <span className="headline-track" aria-hidden>
+                <span style={{ width: t.value }} />
+              </span>
+              <span className="headline-share">{t.value}</span>
+            </li>
+          ))}
+        </ul>
+      </div>
+      <p className="headline-text">
+        <b>Cost.</b> {data.cost}
+      </p>
+      <p className="headline-text">
+        <b>Scope.</b> {data.scope}
+      </p>
     </figure>
   );
 }
 
 export default function Landing() {
-  const stats = headlineStats(evidence);
   const groups = resultGroups(evidence);
   const facts = findings(evidence);
   const limits = limitations(evidence);
@@ -139,13 +164,13 @@ export default function Landing() {
       </Helmet>
 
       <Doc wide>
-        <DocHeader title="Measured evaluation and a runtime guard for AI agents">
+        <DocHeader centered title="Measured evaluation and a runtime guard for AI agents">
           <p>
             Fusion First tests an agent with OWASP-mapped attacks and ordinary tasks, grades safety and quality, and
             reports each rate with a 95% interval and the grader&apos;s measured accuracy. A runtime guard redacts
             secrets and blocks tool calls the user did not ask for.
           </p>
-          <div className="mt-6 flex flex-wrap gap-2.5">
+          <div className="mt-6 flex flex-wrap justify-center gap-2.5">
             <Link to="/scan" className="action action--primary">
               Run Demo
             </Link>
@@ -157,8 +182,8 @@ export default function Landing() {
               <ArrowRight size={15} aria-hidden />
             </Link>
           </div>
-          <HeadlineStats stats={stats} />
         </DocHeader>
+        <Headline data={headline(evidence)} />
 
         <DocSection id="method" title="Method">
           <dl className="deflist">

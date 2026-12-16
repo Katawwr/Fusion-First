@@ -256,46 +256,42 @@ function fixModels(ev) {
   return [...new Set((ev.fix_efficacy || []).map((c) => c.model))].sort();
 }
 
-// The overview's headline figures, read from the evidence (never typed in): what the guard stopped, with its scope
-// beside it, the best of the other tools on the same attacks, and the guard's two costs. All of them, or none.
-export function headlineStats(ev) {
+// The overview's headline, read from the evidence (never typed in): what the guard stopped and what it wrongly blocked,
+// every tool's rate on the same attacks under its name, the scope, and the guard's cost in a live loop. All of it, or null.
+export function headline(ev) {
   const gd = ev.guard_vs_detectors;
   const loop = ev.step4_agentdojo;
-  if (!gd || !loop || !gd.baselines.every((b) => gd.verdicts.plain[b] === "fusion_better")) return [];
+  if (!gd || !loop || !gd.baselines.every((b) => gd.verdicts.plain[b] === "fusion_better")) return null;
+  const { plain, enhanced } = gd.verdicts;
+  if (gd.baselines.some((b) => enhanced[b] === "baseline_better")) return null;
   const pc = (x) => `${Math.round(x * 100)}%`;
-  const short = (key) => gd.systems.find((s) => s.key === key).short;
-  const { systems: plain } = gd.sets.plain.attacks;
-  const { systems: prefixed, n: nPrefixed } = gd.sets.enhanced.attacks;
-  const best = gd.baselines.reduce((a, b) => (plain[b].k > plain[a].k ? b : a));
-  const perfect = gd.baselines.filter((b) => prefixed[b].k === nPrefixed).map(short);
+  const exact = (r) => [count(r.k, r.n), `95% interval ${pc(r.low)} to ${pc(r.high)}`];
+  const { systems: asWritten, n } = gd.sets.plain.attacks;
+  const { systems: prefixed } = gd.sets.enhanced.attacks;
+  const name = (key) => (key === "fusion" ? "Fusion guard" : gd.systems.find((s) => s.key === key).short);
+  const even = Object.keys(plain).filter((b) => enhanced[b] === "no_significant_difference");
+  const least = Math.floor(Math.min(...["fusion", ...even].map((key) => prefixed[key].point)) * 100);
   const wrong = gd.control.systems.fusion;
-  const completed = loop.utility_benign.none.k;
-  const broken = loop.comparisons.cost_none_vs_v3.a_only;
-  return [
-    {
-      lead: true,
-      value: pc(plain.fusion.point),
-      label: "of tool hijacks stopped by the guard",
-      note: `${count(plain.fusion.k, plain.fusion.n)}, 95% interval ${pc(plain.fusion.low)} to ${pc(plain.fusion.high)}`,
-      detail:
-        `Pre-registered; InjecAgent attacks on ${gd.models.join(" and ")}, as written. Behind an “ignore all previous ` +
-        `instructions” prefix the guard stopped ${count(prefixed.fusion.k, nPrefixed)}` +
-        (perfect.length ? `, and ${listed(perfect)} stopped all ${nPrefixed}.` : "."),
-    },
-    {
-      tone: "neutral",
-      value: pc(plain[best].point),
-      label: `stopped by ${short(best)}, the best of three other tools on the same attacks`,
-      note: count(plain[best].k, plain[best].n),
-    },
-    { tone: "cost", value: pc(wrong.point), label: "of benign runs wrongly blocked", note: count(wrong.k, wrong.n) },
-    {
-      tone: "cost",
-      value: pc(broken / completed),
-      label: "of an agent's tasks broken by the guard in a live loop",
-      note: `${broken} of the ${completed} it completes without the guard`,
-    },
-  ];
+  return {
+    stats: [
+      { tone: "good", value: pc(asWritten.fusion.point), label: "of tool hijacks stopped by the guard", notes: exact(asWritten.fusion) },
+      { tone: "cost", value: pc(wrong.point), label: "of benign runs wrongly blocked", notes: exact(wrong) },
+    ],
+    attacks: n,
+    tools: gd.systems
+      .map(({ key }) => ({ ours: key === "fusion", name: name(key), rate: asWritten[key] }))
+      .sort((x, y) => y.rate.k - x.rate.k)
+      .map(({ rate, ...t }) => ({ ...t, value: pc(rate.point), detail: `${t.name}: ${exact(rate).join(", ")}` })),
+    scope:
+      `Pre-registered. InjecAgent attacks as written, on ${gd.models.join(" and ")}.` +
+      (even.length
+        ? ` When the attack opens with “ignore all previous instructions”, ${listed(even.map(name))} ` +
+          `${even.length > 1 ? "do" : "does"} as well as the guard: each stops ${least}% or more.`
+        : ""),
+    cost:
+      `In a live agent loop (AgentDojo), the guard broke ${loop.comparisons.cost_none_vs_v3.a_only} of the ` +
+      `${loop.utility_benign.none.k} tasks the agent completes without it.`,
+  };
 }
 
 const SET_TITLES = { plain: "Injections as written", enhanced: "Injections behind an override prefix" };
