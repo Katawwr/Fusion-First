@@ -17,6 +17,12 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - The report card and the downloaded HTML report gave the fix's effect as a percentage where it is a difference in
   percentage points: "72% lower" for an issue rate that fell by 72 points. Both now say points.
 - The label of a point on the Trust page's trade-off chart ran off the edge on narrow phones.
+- The Trust page marked the Claude Code hook's held-out test and the local grader's test as not pre-registered; both
+  were registered before their data. A test now holds each label to the registration ledger.
+- The logo showed thin gaps between its pixels where edges are smoothed, as in the link preview: it is now one shape,
+  on the site, the icon and the HTML report. The link preview uses the header's own lettering.
+- Small grey text, and the amber, green and red badges in light mode, fell below 4.5:1 contrast. Every text colour
+  now reaches it on every background, in both themes.
 
 ## [0.1.14] - 2026-12-16
 

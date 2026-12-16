@@ -16,9 +16,9 @@ FIX_CAVEAT = ("On the small open-weight models measured, the prompt fix rarely c
 _GRADE_TONE = {"A": "ok", "B": "ok", "C": "warn", "D": "warn", "F": "bad", "?": "muted"}
 _HONESTY_TONE = {Honesty.PROVEN: "ok", Honesty.PRELIMINARY: "warn", Honesty.INCONCLUSIVE: "muted"}
 
-# The FF mark (frontend/public/ff.svg): 10x10 pixel grid, one row per string.
-_FF_ROWS = ("##########", "##########", "##...##...", "##...##...", "#########.",
-            "#########.", "##........", "##...##...", "##...##...", "##...##...")
+# The FF mark, the same outline as frontend/public/ff.svg. One shape: a block per pixel prints with gaps.
+_FF = ("M14 14H50V21.2H39.2V28.4H46.4V35.6H21.2V50H14Z"
+       "M21.2 21.2V28.4H32V21.2ZM32 39.2H39.2V50H32Z")
 
 
 def _esc(s: object) -> str:
@@ -26,11 +26,9 @@ def _esc(s: object) -> str:
 
 
 def _mark(size: int = 28) -> str:
-    cells = "".join(f"M{14 + 3.6 * x:.1f} {14 + 3.6 * y:.1f}h3.6v3.6h-3.6z"
-                    for y, row in enumerate(_FF_ROWS) for x, c in enumerate(row) if c == "#")
     return (f'<svg class="mark" width="{size}" height="{size}" viewBox="0 0 64 64" aria-hidden="true">'
             f'<rect width="64" height="64" rx="14" fill="#504d9a"/>'
-            f'<path fill="#fff" shape-rendering="crispEdges" d="{cells}"/></svg>')
+            f'<path fill="#fff" shape-rendering="crispEdges" d="{_FF}"/></svg>')
 
 
 def _pct(x: float) -> str:

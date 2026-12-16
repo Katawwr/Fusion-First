@@ -188,3 +188,17 @@ def test_html_escapes_untrusted_fields():
     assert "<script>alert(1)" not in h
     assert "<img src=x" not in h
     assert "<b>not html</b>" not in h  # snippet escaped
+
+
+@pytest.mark.unit
+def test_the_cards_logo_is_the_sites_icon_drawn_as_one_shape():
+    """Drawn block by block, the mark shows gaps wherever edges are smoothed, such as in a printed report."""
+    import pathlib
+    import re
+
+    from fusion_first.engine.report_html import _mark
+
+    icon = (pathlib.Path(__file__).resolve().parents[1] / "frontend/public/ff.svg").read_text(encoding="utf-8")
+    shape = re.compile(r'<path[^>]* d="([^"]+)"')
+    assert shape.findall(_mark()) == shape.findall(icon) and len(shape.findall(icon)) == 1
+    assert _mark().count("<rect") == icon.count("<rect") == 1

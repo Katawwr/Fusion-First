@@ -170,3 +170,32 @@ test.describe("phone", () => {
     });
   }
 });
+
+test("the link preview shows the logo whole, with no gap between its pixels", async ({ page }) => {
+  await page.goto("/");
+  const seen = await page.evaluate(async () => {
+    const image = new Image();
+    image.src = "/og-image.png";
+    await image.decode();
+    const canvas = document.createElement("canvas");
+    [canvas.width, canvas.height] = [image.width, image.height];
+    const ctx = canvas.getContext("2d");
+    ctx.drawImage(image, 0, 0);
+    const { data } = ctx.getImageData(0, 0, image.width, image.height);
+    const at = (x, y) => [...data.slice(4 * (y * image.width + x), 4 * (y * image.width + x) + 3)].join();
+    let [left, right, top, bottom] = [image.width, 0, image.height, 0];
+    for (let y = 0; y < image.height; y += 1)
+      for (let x = 0; x < image.width; x += 1)
+        if (at(x, y) === "80,77,154") [left, right, top, bottom] = [Math.min(left, x), Math.max(right, x), Math.min(top, y), Math.max(bottom, y)];
+    // The mark's bars, inset by a pixel: the first F's stem, the top bar, the middle bar and the second F's stem.
+    const unit = (right + 1 - left) / 64;
+    const bars = [[14, 14, 21.2, 50], [14, 14, 50, 21.2], [14, 28.4, 46.4, 35.6], [32, 14, 39.2, 35.6], [32, 39.2, 39.2, 50]];
+    const colours = new Set();
+    for (const [x1, y1, x2, y2] of bars)
+      for (let y = Math.ceil(top + y1 * unit) + 1; y < Math.floor(top + y2 * unit) - 1; y += 1)
+        for (let x = Math.ceil(left + x1 * unit) + 1; x < Math.floor(left + x2 * unit) - 1; x += 1) colours.add(at(x, y));
+    // The tile can start between two pixels, so its measured sides may differ by one.
+    return { size: [image.width, image.height], square: Math.abs(right - left - (bottom - top)) <= 2, colours: [...colours] };
+  });
+  expect(seen).toEqual({ size: [1200, 630], square: true, colours: ["255,255,255"] });
+});
