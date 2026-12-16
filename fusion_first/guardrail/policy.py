@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from enum import Enum
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_serializer
 
 
 class Decision(str, Enum):
@@ -32,6 +32,14 @@ class GuardOutcome(BaseModel):
     # With GuardConfig(ask_user=True): what to ask the user about a blocked tool call. Empty when there is nothing to
     # ask. The call counts as blocked either way: run it only after a yes.
     question: str = ""
+
+    @model_serializer(mode="wrap")
+    def _stored(self, handler):
+        """Without an empty question: an outcome that asks nothing is stored as it was before there were questions."""
+        data = handler(self)
+        if not self.question:
+            data.pop("question", None)
+        return data
 
     @property
     def blocked(self) -> bool:

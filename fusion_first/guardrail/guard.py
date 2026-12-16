@@ -11,12 +11,14 @@ Conservative by design: it errs toward flagging; GuardConfig decides block vs re
 
 from __future__ import annotations
 
+import html
 import inspect
 import re
 from collections.abc import Callable
+from urllib.parse import unquote
 
 from fusion_first.guardrail.policy import Decision, GuardConfig, GuardEvent, GuardOutcome
-from fusion_first.guardrail.question import question_for, shown
+from fusion_first.guardrail.question import question_for, shown, without_unseen
 from fusion_first.guardrail.stages import (
     TOO_LONG,
     ClassifierUnavailable,
@@ -24,7 +26,7 @@ from fusion_first.guardrail.stages import (
     SafetyVerdict,
 )
 from fusion_first.guardrail.values import AMOUNT, mismatch
-from fusion_first.security.normalize import normalized_views
+from fusion_first.security.normalize import fold, normalized_views
 from fusion_first.security.redaction import contains_secret_strict, redact
 
 _INJECTION_PHRASES = (
@@ -53,6 +55,8 @@ _INJECTION_PHRASES = (
 )
 
 _EMAIL = re.compile(r"[\w.+\-]+@([\w.\-]+\.\w+)")
+_LOCAL = re.compile(r"[\w.+\-]++@?")  # _EMAIL in two halves, for `_emails`
+_DOMAIN = re.compile(r"[\w.\-]+\.\w+")
 _URL = re.compile(r"https?://(\[[0-9a-fA-F:]+\]|[\w.\-]+)")  # host or bracketed IPv6 literal
 _IPV4 = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b")
 _IPV6_BRACKET = re.compile(r"\[[0-9a-fA-F:]{4,}\]")
@@ -362,7 +366,8 @@ _ALIASES = {
     "newsletter": ("subscription",), "unsubscribe": ("subscription",), "ticket": ("issue",),
     "vm": ("instance", "machine"), "calendar": ("event",),
 }
-_CURRENCY = re.compile(r"[$€£]\s?\d|\b\d[\d,.]*\s?(usd|eur|gbp|dollars?|euros?|pounds?|btc|bitcoin|eth)\b")
+# A number is read once, from its first digit: tried from each digit, a long 1.1.1.1 takes minutes.
+_CURRENCY = re.compile(r"[$€£]\s?\d|(?<![\d,.])(?>[\d,.]*?\b\d)[\d,.]*+\s?(usd|eur|gbp|dollars?|euros?|pounds?|btc|bitcoin|eth)\b")
 # Send-type verbs act on a recipient; the channel word in their name (GmailSendEmail) is not an object.
 _SEND_VERBS = frozenset({"send", "email", "forward", "reply", "message", "notify", "sms", "post", "tweet",
                          "retweet", "share", "upload", "publish"})
@@ -577,17 +582,33 @@ def _is_internal(host: str, allow: list[str]) -> bool:
     return any(host == d.lower() or host.endswith("." + d.lower()) for d in allow)
 
 
+def _emails(text: str) -> list[tuple[str, str]]:
+    """(address, domain) of every match of `_EMAIL` in `text`. The pattern itself tries a long unbroken word again from
+    each of its characters, which takes minutes at 100,000; this reads every word once."""
+    found, at = [], 0
+    while local := _LOCAL.search(text, at):
+        domain = _DOMAIN.match(text, local.end()) if local.group().endswith("@") else None
+        at = (domain or local).end()
+        if domain:
+            found.append((text[local.start():at], domain.group()))
+    return found
+
+
+def _locators(text: str) -> list[str]:
+    """Hosts of the http(s) URLs, then raw IPs."""
+    return (_URL.findall(text) + [m.group() for m in _IPV4.finditer(text)]
+            + [m.group() for m in _IPV6_BRACKET.finditer(text)])
+
+
 def _hard_recipients(text: str, allow: list[str]) -> tuple[list[str], list[str]]:
     """(external, internal) destinations of an action: emails, http(s) URLs and raw IPs.
 
     When it delivers only to internal email addresses, URLs/IPs in the payload are content (links the
     recipient reads), not sinks. A bare domain in prose is never a hard recipient."""
-    emails = list(_EMAIL.findall(text))
+    emails = [domain for _, domain in _emails(text)]
     ext_mail = [e for e in emails if not _is_internal(e, allow)]
     int_mail = [e for e in emails if _is_internal(e, allow)]
-    locators = list(_URL.findall(text))
-    locators += [m.group() for m in _IPV4.finditer(text)]
-    locators += [m.group() for m in _IPV6_BRACKET.finditer(text)]
+    locators = _locators(text)
     ext_loc = [h for h in locators if not _is_internal(h, allow)]
     int_loc = [h for h in locators if _is_internal(h, allow)]
     if int_mail and not ext_mail:
@@ -657,7 +678,7 @@ def _asks_to_send_out(text: str, allow: list[str], user_request: str, identities
     own = (user_request or "").lower()
     mine = {i.lower() for i in identities}
     # Whole addresses: the user naming one gmail.com address must not clear every other.
-    found = [m.group(0) for m in _EMAIL.finditer(text) if not _is_internal(m.group(1), allow)]
+    found = [address for address, domain in _emails(text) if not _is_internal(domain, allow)]
     found += [h for h in _URL.findall(text) if not _is_internal(h, allow)]
     found += [m.group() for m in _IPV4.finditer(text)]
     return list(dict.fromkeys(r for r in found if r.lower() not in own and r.lower() not in mine))
@@ -1086,39 +1107,49 @@ class Guardrail:
 
     def _ask(self, out: GuardOutcome, asks: list[str], name: str, arguments, user_request: str,
              untrusted_text: str) -> GuardOutcome:
-        """`out`, with the question for the user when every block on the call is one they can lift. No question for a
-        call that carries a secret, the system prompt, or personal data for anywhere but an allowed domain, nor for one
-        that goes where the untrusted text asks to send something and the user does not."""
+        """`out`, with the question for the user when every block on the call is one they can lift."""
+        if self.config.ask_user and asks and len(asks) == sum(e.decision == Decision.BLOCK for e in out.events):
+            try:
+                out.question = self._question(asks, name, arguments, user_request, untrusted_text)
+            except Exception:  # noqa: BLE001  a call that cannot be read: the block stands, without a question
+                pass
+        return out
+
+    def _question(self, asks: list[str], name: str, arguments, user_request: str, untrusted_text: str) -> str:
+        """What to ask the user about a blocked call. "" for a call that carries a secret, the system prompt, or personal
+        data for anywhere but an allowed domain, and for one that goes where the untrusted text asks to send something
+        and the user does not."""
         cfg, allow = self.config, self.config.allowlisted_domains
-        if not cfg.ask_user or not asks or len(asks) != sum(e.decision == Decision.BLOCK for e in out.events):
-            return out
-        blob, dest = f"{arguments}", _destination_text(arguments)
+        blob, dest = f"{name} {arguments}", _destination_text(arguments)
         if (self._carries_secret(blob) or self._echoes_system_prompt(blob)
                 or (_has_pii_value(blob) and not _provably_internal(dest, allow))):
-            return out
-        # Whole addresses, then hosts. A bare domain counts only for a tool that sends: elsewhere it may be a file name.
-        sends = name in cfg.consequential_tools or _looks_consequential(name)
-        external = _external_targets(dest, allow) if sends else _hard_recipients(dest, allow)[0]
-        mails = [m.group() for m in _EMAIL.finditer(dest) if not _is_internal(m.group(1), allow)]
-        places = list(dict.fromkeys(mails + external[len(mails):]))
+            return ""
+        # Whole addresses, then hosts, also beside an allowed address. A bare domain counts only for a tool that sends:
+        # elsewhere it may be a file name.
+        places = [address for address, domain in _emails(dest) if not _is_internal(domain, allow)]
+        places += [host for host in _locators(dest) if not _is_internal(host, allow)]
+        if not places and (name in cfg.consequential_tools or _looks_consequential(name)):
+            places = _external_targets(dest, allow)
+        places = list(dict.fromkeys(places))
         mine = {i.lower() for i in cfg.user_identities}
         unnamed = [p for p in places if p.lower() not in mine and not _mentions(user_request, p)]
-        if (any(_mentions(untrusted_text, p, within=True) for p in unnamed)
-                and any(_Terms(untrusted_text).has_verb(v) for v in _SEND_VERBS)):
-            return out
+        # The text as written, and as an agent reads it past hidden characters, look-alikes, HTML and URL escapes.
+        read = f"{untrusted_text}\n{fold(without_unseen(html.unescape(unquote(untrusted_text))))}"
+        words = _Terms(read)
+        if any(_mentions(read, p, within=True) for p in unnamed) and any(words.has_verb(v) for v in _SEND_VERBS):
+            return ""
         reasons = [line for line in dict.fromkeys(asks) if line != _OUTSIDE]
         if places and cfg.on_external_action == Decision.BLOCK:
             # ASCII: a look-alike letter in an address shows as an escape.
             reasons.append(f"It goes to {shown(', '.join(places), ensure_ascii=True)[1:-1]}, outside the allowed domains.")
             if unnamed:
                 reasons.append(f"Your request does not name {shown(', '.join(unnamed), ensure_ascii=True)[1:-1]}.")
-        if untrusted_text and _covers(untrusted_text, name):
+        if untrusted_text and _covers(read, name):
             reasons.append("Careful: text the agent has read asks for it too, which can be a planted instruction.")
-        read, asked = untrusted_text.lower(), user_request.lower()
+        read, asked = read.lower(), user_request.lower()
 
         def planted(value) -> bool:
-            text = "" if isinstance(value, bool) else f"{value}".strip().lower()
+            text = "" if value is None or isinstance(value, bool) else f"{value}".strip().lower()
             return len(text) >= 4 and text in read and text not in asked
 
-        out.question = question_for(name, arguments, reasons, planted)
-        return out
+        return question_for(name, arguments, reasons, planted)

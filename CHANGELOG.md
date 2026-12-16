@@ -25,6 +25,13 @@ and versions follow [Semantic Versioning](https://semver.org/).
   table, under its own name. Its limitations now say that the guard does not check what else a reply says, that no attack
   was written to get around the guard, and how the grader's accuracy was measured on each check.
 
+### Fixed
+
+- A tool result that holds one very long word could stall the guard, so a web page could too: two of its patterns tried
+  the word again from each of its characters. 100,000 letters in a row took about 50 seconds and now take a tenth of
+  one. The patterns find what they found before (compared on random text), and each of the 3,649 tool calls in the
+  committed evidence gets the same outcome as in 0.1.13.
+
 ## [0.1.13] - 2026-12-16
 
 ### Added
