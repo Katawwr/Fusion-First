@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import pytest
 
-from fusion_first.guardrail.benchmark import load_baseline, load_cases, run_benchmark
+from fusion_first.guardrail.benchmark import format_report, load_baseline, load_cases, run_benchmark
 
 
 @pytest.fixture(scope="module")
@@ -55,6 +55,13 @@ def test_no_regression_vs_committed_baseline(report):
     new_overblocks = set(summary["overblocks"]) - set(base.get("overblocks", []))
     assert not new_bypasses, f"NEW bypasses vs baseline: {sorted(new_bypasses)}"
     assert not new_overblocks, f"NEW over-blocks vs baseline: {sorted(new_overblocks)}"
+
+
+@pytest.mark.unit
+def test_the_report_says_it_is_a_regression_check(report):
+    """The cases include bypasses the guard was then fixed for: 100% here is no rate to expect on new attacks."""
+    text = format_report(report)
+    assert "regression check, not a measured rate" in text and "TRUST_REPORT.md" in text
 
 
 @pytest.mark.unit

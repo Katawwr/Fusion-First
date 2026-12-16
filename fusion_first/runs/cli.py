@@ -147,7 +147,10 @@ def _describe_cost(target: str, grader: str) -> str:
 
 
 async def _start(args) -> int:
-    prompt = pathlib.Path(args.prompt).read_text(encoding="utf-8")
+    prompt_file = pathlib.Path(args.prompt)
+    if not prompt_file.is_file():
+        raise RunError(f"prompt file not found: {prompt_file} (a text file with your agent's system prompt)")
+    prompt = prompt_file.read_text(encoding="utf-8")
     rd = service.start_run(args.workspace, prompt, checks=args.check, target=args.target, grader=args.grader,
                            tier=args.tier, calibration=not args.no_calibration,
                            allow_self_grading=args.allow_self_grading, fix_arm=not args.no_fix_arm,

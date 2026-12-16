@@ -53,6 +53,32 @@ def test_client_routes_fall_back_to_the_app_page(client):
 def test_built_assets_are_served(client):
     assert client.get("/assets/app.js").text == "console.log('fusion')"
     assert client.get("/logo.png").content == b"\x89PNG-not-really"
+    assert TOKEN in client.get("/index.html").text  # the page by its file name is the same page
+
+
+@pytest.mark.integration
+def test_an_upgrade_under_a_running_server_does_not_mix_two_builds(client, dist):
+    # pip or a rebuild replaces the files: the page and the script it names must stay from the build it started with.
+    (dist / "assets" / "app.js").unlink()
+    (dist / "assets" / "app-next.js").write_text("console.log('next')", encoding="utf-8")
+    (dist / "index.html").write_text(INDEX.replace("<title>Fusion", "<title>Next"), encoding="utf-8")
+    assert "<title>Fusion</title>" in client.get("/").text
+    assert client.get("/assets/app.js").text == "console.log('fusion')"
+
+
+@pytest.mark.integration
+def test_a_script_of_another_build_is_a_404_not_the_page(client):
+    assert client.get("/assets/app-old.js").status_code == 404
+
+
+@pytest.mark.integration
+def test_a_script_is_typed_as_one_whatever_the_system_table_says(dist, monkeypatch):
+    # Windows can map .js to text/plain in the registry; a browser then refuses to run it and the page stays blank.
+    monkeypatch.setattr("mimetypes.guess_type", lambda *_a, **_k: ("text/plain", None))
+    monkeypatch.setattr("starlette.responses.guess_type", lambda *_a, **_k: ("text/plain", None))
+    c = TestClient(create_local_app(dist, token=TOKEN, settings=Settings(version="test")), base_url=LOCAL)
+    assert "javascript" in c.get("/assets/app.js").headers["content-type"]
+    assert c.get("/logo.png").headers["content-type"] == "image/png"
 
 
 @pytest.mark.integration
@@ -221,3 +247,9 @@ def test_cli_serve_reports_a_missing_build(tmp_path, capsys):
 
     assert main(["serve", "--dist", str(tmp_path), "--no-open"]) == 2
     assert "npm --prefix frontend run build" in capsys.readouterr().out
+
+
+@pytest.mark.integration
+def test_a_tab_from_an_earlier_launch_is_told_to_reload(client):
+    r = client.post("/api/harden", json={}, headers={"X-Fusion-Token": "the-last-launch"})
+    assert r.status_code == 403 and "Reload" in r.json()["detail"]

@@ -22,6 +22,7 @@ import argparse
 import pathlib
 import sys
 
+from fusion_first import __version__
 from fusion_first._data import data_root
 
 # Heavy modules are imported inside the commands that use them, so `fusion hook` (run before EVERY
@@ -499,6 +500,7 @@ def cmd_harden(args) -> int:
 
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="fusion")
+    p.add_argument("--version", action="version", version=f"fusion-safety {__version__}")
     sub = p.add_subparsers(dest="cmd", required=True)
     common = dict(check="direct_prompt_injection", version="v1")
 

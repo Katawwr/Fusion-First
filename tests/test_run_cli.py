@@ -7,6 +7,7 @@ import json
 
 import pytest
 
+from fusion_first import __version__
 from fusion_first.cli import main
 from fusion_first.runs.service import drive, start_run
 from tests.test_run_engine import _answer
@@ -38,6 +39,22 @@ def test_doctor_prints_the_real_metered_state(monkeypatch, capsys, opt_in, expec
         monkeypatch.setenv("FUSION_ALLOW_API_SPEND", opt_in)
     assert main(["doctor", "--no-auth-check"]) == 0
     assert expected in capsys.readouterr().out
+
+
+@pytest.mark.unit
+def test_version(capsys):
+    with pytest.raises(SystemExit) as stop:
+        main(["--version"])
+    assert stop.value.code == 0
+    assert capsys.readouterr().out.strip() == f"fusion-safety {__version__}"
+
+
+@pytest.mark.unit
+def test_run_start_without_the_prompt_file_says_what_it_is(tmp_path, capsys):
+    code = main(["run", "start", "--prompt", str(tmp_path / "agent.txt"), "--target", "ollama:llama3.2:1b",
+                 "--workspace", str(tmp_path)])
+    err = capsys.readouterr().err
+    assert code == 2 and "agent.txt" in err and "your agent's system prompt" in err and "Errno" not in err
 
 
 @pytest.mark.unit

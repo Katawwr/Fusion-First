@@ -55,6 +55,8 @@ fusion guard-bench                               # runtime guard on the in-house
 fusion harden --prompt agent.txt                 # print the prompt with the optional fix appended
 ```
 
+`agent.txt` is a text file with your agent's system prompt.
+
 `prove` prints a card per check; the head of the first one:
 
 ```text
@@ -133,7 +135,8 @@ that called Fusion (`host`, the default), the `claude` CLI, or any chat model.
 
 ### Any workflow, via `cmd:`
 
-Copy `integrations/examples/fusion_adapter.py` and replace `reply()` with a call into your agent. Fusion
+Copy [`fusion_adapter.py`](../integrations/examples/fusion_adapter.py) from the repository (it is not in the PyPI
+package) and replace `reply()` with a call into your agent. Fusion
 writes one JSON request to its stdin and reads the reply from stdout.
 
 **Verified** with the unmodified template (it returns a fixed string, so no model runs):
@@ -177,6 +180,9 @@ The MCP server refuses `cmd:` targets unless `FUSION_ALLOW_CMD_TARGETS=1` is set
 ollama pull llama3.2:1b
 fusion run start --prompt agent.txt --target ollama:llama3.2:1b --grader claude-cli
 ```
+
+`--grader claude-cli` needs the `claude` CLI, logged in. Without it, `--grader host` leaves the questions to you or
+your agent.
 
 Your own OpenAI-compatible server (vLLM, TGI, LM Studio, llama.cpp). Loopback and private-network
 URLs need no opt-in:
@@ -334,7 +340,7 @@ bundled copy in an installed wheel).
 claude plugin marketplace add "$(fusion plugin-dir)" && claude plugin install fusion@fusion-first
 ```
 
-MCP clients start the server with:
+It needs [uv](https://docs.astral.sh/uv/), which starts its MCP server. Other MCP clients start the server with:
 
 ```json
 { "mcpServers": { "fusion": { "command": "fusion-mcp" } } }

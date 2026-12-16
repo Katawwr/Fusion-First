@@ -24,6 +24,9 @@ fusion run finalize --min-grade B
 fusion serve                                         # the web app on 127.0.0.1:8765
 ```
 
+`agent.txt` is a text file with your agent's system prompt. `--grader claude-cli` needs the `claude` CLI, logged in;
+without it, `--grader host` leaves the questions to you or your agent (`fusion run tasks`, or over MCP).
+
 Targets: `ollama:<model>`, `openai-compat:<url>#<model>`, `claude-cli:<model>`, hosted APIs with your own key
 (`openai:`, `anthropic:`, `hf:`, ...; needs `FUSION_ALLOW_API_SPEND=1`), or any program via `cmd:<command>`.
 
@@ -39,6 +42,8 @@ outcome = guard.guard_tool_call(tool_name, tool_args, user_request=user_message,
 if outcome.blocked:
     ...  # don't run it
 ```
+
+`tool_results` holds the tool results so far, as text or a list; a value the guard cannot read blocks the call.
 
 Optional, off by default: `Guardrail(config, content_safety=LlamaGuard())` adds a content-safety check on the
 user's prompt (`guard.guard_prompt(prompt)`; Llama Guard 3 on local Ollama, from `fusion_first.guardrail.stages`).
@@ -61,6 +66,7 @@ that loop (attacked pairs never run before, reported with no decision) it stoppe
 alone (Trust Report, "The guard with the request binder in a live agent loop").
 
 Claude Code plugin: `claude plugin marketplace add "$(fusion plugin-dir)"`, then
-`claude plugin install fusion@fusion-first`.
+`claude plugin install fusion@fusion-first`. It needs [uv](https://docs.astral.sh/uv/), which starts its MCP
+server.
 
 Docs and setup options: [fusion-first-testing.com/use](https://fusion-first-testing.com/use).

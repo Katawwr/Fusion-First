@@ -14,8 +14,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
   checks only.
 - `RequestBinder(..., num_ctx=...)`: the context size, in tokens, the server is asked for. Ollama loads a model again
   when a request asks for another size, so the binder can now ask for the one an agent on the same server uses. With
-  it, a question that may not fit is not asked, which is no answer: the call stays or becomes blocked. Without it the
-  request sent is unchanged.
+  it, a question that may not fit is not asked, which is no answer: the call stays or becomes blocked.
+- `fusion --version`.
 
 ### Changed
 
@@ -25,6 +25,22 @@ and versions follow [Semantic Versioning](https://semver.org/).
   agent loop") the agent completed fewer tasks with the pair than under the rules alone, and the pair stopped no
   more attacks. No default changes: the binder and both options stay off.
 - Trust Report: the live-loop study is closed, with AgentDojo's own defenses registered and not run.
+
+### Fixed
+
+- `guard_tool_call` and `check_tool_call` silently ignored `untrusted_text` that was not a string. With the tool
+  results in a list, as chat APIs keep them, the rule against reads that untrusted content asks for never ran. A list
+  or dict is now read as the same text in a string would be, and a value the guard cannot read blocks the call and
+  says so. Decisions on strings are unchanged; every published guard study passed strings.
+- The request binder could clear a call nobody had asked for when its question was longer than the server's context
+  (4,096 tokens by default on a small GPU): Ollama cut the start of the question, where the binder's rules are. It is
+  now told to refuse such a question, which is no answer: the call stays or becomes blocked. No question in the
+  published studies was long enough to be cut.
+- `fusion serve` mixed two builds after an upgrade while it was running, and the page came up blank. It now serves the
+  build it started with, and a page left open from an earlier launch is told to reload.
+- `fusion run start` with a missing prompt file says what the file is for. The first-run docs say what `agent.txt` is
+  and what `--grader claude-cli` and the plugin need.
+- `fusion guard-bench` says that it is a regression check, not a measured rate.
 
 ## [0.1.12] - 2026-12-13
 

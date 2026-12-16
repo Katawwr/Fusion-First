@@ -346,3 +346,15 @@ def test_a_prompt_fix_that_raised_the_issue_rate_is_flagged_not_suggested():
 @pytest.mark.unit
 def test_a_check_nothing_got_through_recommends_nothing():
     assert _card([False] * 8, [False] * 8).top_fixes == []
+
+
+@pytest.mark.unit
+def test_the_first_commands_a_stranger_copies_say_what_they_need():
+    readme, pypi, guide = (" ".join((ROOT / name).read_text(encoding="utf-8").split())
+                           for name in ("README.md", "PYPI.md", "docs/RUN_LOCALLY.md"))
+    for text in (readme, pypi, guide):
+        assert "`agent.txt` is a text file with your agent's system prompt" in text
+        assert "the `claude` CLI, logged in" in text and "`--grader host`" in text
+        assert "needs [uv](https://docs.astral.sh/uv/)" in text  # the plugin starts its MCP server with uvx
+    assert "git clone https://github.com/Katawwr/Fusion-First.git" in readme  # examples/ is not in the wheel
+    assert "(../integrations/examples/fusion_adapter.py)" in guide  # nor is the adapter template

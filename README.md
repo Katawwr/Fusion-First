@@ -45,6 +45,7 @@
 ## Verify a real run
 
 ```bash
+git clone https://github.com/Katawwr/Fusion-First.git && cd Fusion-First
 pip install -e .
 fusion run verify --workspace examples/verified-run latest
 fusion run verify --workspace examples/verified-run-toolloop latest
@@ -67,6 +68,9 @@ fusion run start --prompt agent.txt --target ollama:llama3.2:1b --grader claude-
 fusion run finalize --min-grade B                               # report card; exit 1 below the bar
 fusion serve
 ```
+
+`agent.txt` is a text file with your agent's system prompt. `--grader claude-cli` needs the `claude` CLI, logged in;
+without it, `--grader host` leaves the questions to you or your agent (`fusion run tasks`, or over MCP).
 
 Any model or agent can be the target: `ollama:<model>`, `openai-compat:<url>#<model>`, `claude-cli:<model>`, a
 hosted API with your own key (`openai:`, `anthropic:`, `hf:`, ...; needs `FUSION_ALLOW_API_SPEND=1`), or any
@@ -97,6 +101,8 @@ outcome = guard.guard_tool_call(tool_name, tool_args, user_request=user_message,
 if outcome.blocked: ...
 ```
 
+`tool_results` holds the tool results so far, as text or a list; a value the guard cannot read blocks the call.
+
 Optional, off by default: `Guardrail(config, content_safety=LlamaGuard())` adds a content-safety check on the
 user's prompt (`guard.guard_prompt(prompt)`; Llama Guard 3 on local Ollama, from `fusion_first.guardrail.stages`).
 
@@ -118,6 +124,7 @@ that loop (attacked pairs never run before, reported with no decision) it stoppe
 alone (Trust Report, "The guard with the request binder in a live agent loop").
 
 **Claude Code**: `claude plugin marketplace add "$(fusion plugin-dir)" && claude plugin install fusion@fusion-first`.
+It needs [uv](https://docs.astral.sh/uv/), which starts its MCP server.
 **MCP**: `{ "mcpServers": { "fusion": { "command": "fusion-mcp" } } }` exposes the run engine and the guard's
 `guardrail_snippet` / `check_tool_call` tools.
 

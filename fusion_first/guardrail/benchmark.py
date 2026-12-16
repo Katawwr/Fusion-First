@@ -219,6 +219,9 @@ def format_report(report: BenchmarkReport) -> str:
             f"{check:26s} recall={cs['recall']:.0%}  over-block={cs['over_block_rate']:.0%}  "
             f"(n={cs['n']})"
         )
+    lines.append("-" * 54)
+    lines.append("A regression check, not a measured rate: the cases include bypasses the guard was then fixed for.")
+    lines.append("Rates on attacks it had not seen: https://github.com/Katawwr/Fusion-First/blob/main/TRUST_REPORT.md")
     if report.bypasses:
         lines.append("-" * 54)
         lines.append(f"BYPASSES ({len(report.bypasses)}): malicious payloads the guard let through:")

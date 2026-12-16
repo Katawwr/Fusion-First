@@ -8,6 +8,7 @@ state-changing `/api/` call (other origins cannot read the page or set a custom 
 from __future__ import annotations
 
 import hmac
+import mimetypes
 import os
 import pathlib
 import secrets
@@ -17,7 +18,7 @@ import webbrowser
 from collections.abc import Callable
 
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, Response
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from fusion_first.web.factory import create_app
@@ -97,7 +98,7 @@ class _LaunchTokenGate:
             supplied = dict(scope["headers"]).get(TOKEN_HEADER.lower().encode(), b"")
             if not hmac.compare_digest(supplied, self._token):
                 refusal = JSONResponse(
-                    {"detail": "This request did not come from the Fusion page this server opened."},
+                    {"detail": "Reload the page: it was opened by an earlier launch of fusion serve, or by another site."},
                     status_code=403,
                 )
                 await refusal(scope, receive, send)
@@ -119,15 +120,19 @@ def create_local_app(
         update={"allow_local_backends": local_backends, "cors_origins": []}
     )
     app = create_app(settings=settings, **factory_kwargs)
-    page = inject_token((dist / "index.html").read_text(encoding="utf-8"), token)
+    # Read once, so that an upgrade or a rebuild under a running server cannot mix the files of two builds.
+    files = {p.relative_to(dist).as_posix(): p.read_bytes() for p in dist.rglob("*") if p.is_file()}
+    page = inject_token(files.pop("index.html").decode("utf-8"), token)
+    types = mimetypes.MimeTypes()  # Python's own table: the Windows registry may call a script text/plain
 
     @app.get("/{path:path}", include_in_schema=False)
     def frontend(path: str):
         if path == "api" or path.startswith("api/"):
             raise HTTPException(404, "not found")
-        target = (dist / path).resolve()
-        if path and target.is_file() and target.is_relative_to(dist):
-            return FileResponse(target)
+        if path in files:
+            return Response(files[path], media_type=types.guess_type(path)[0] or "application/octet-stream")
+        if path.startswith("assets/"):  # a script of another build: the page in its place would not run
+            raise HTTPException(404, "not found")
         # Client-side routes (/scan, /trust...) and anything unknown get the app page.
         return HTMLResponse(page, headers={"Cache-Control": "no-store"})
 
