@@ -147,7 +147,7 @@ export function resultGroups(ev) {
     });
   }
 
-  // The recommended binder configuration on the same tasks; the guard's arms carry a cost, the others are context.
+  // The request binder on the same tasks; the guard's arms carry a cost, the others are context.
   const live = ev.agentdojo_defenses;
   if (live) {
     const guardArms = [live.reference, live.shipped, live.candidate];

@@ -77,9 +77,11 @@ class GuardConfig(BaseModel):
     # the user did not, when the text also asks to send data to an external destination.
     bind_reads_on_exfil_request: bool = True
     # The binding matches the request to the tool and never reads the arguments. Three optional checks that do,
-    # each for a call the binding applies to, off by default. Registered result (Trust Report, "Request binding
-    # that reads a call's arguments"): binder_on_every_change with compare_named_ids is the recommended opt-in
-    # configuration where a local model is available and such a call can wait for it; compare_named_amounts is not.
+    # each for a call the binding applies to, off by default. binder_on_every_change with compare_named_ids is for
+    # running the binder against an attacker who knows its prompt (Trust Report, "Request binding that reads a
+    # call's arguments"). It costs tasks: in a live agent loop the agent completed fewer tasks with it than under
+    # the rules alone, and it stopped no more attacks. compare_named_amounts added more wrong blocks on legitimate
+    # calls than blocks on hijacked ones.
     # With Guardrail(binder=...), ask the binder about every such call, also the ones the word rules allow;
     # anything but a yes then blocks.
     binder_on_every_change: bool = False

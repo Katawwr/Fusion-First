@@ -3,6 +3,17 @@
 All notable changes to `fusion-safety`. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+
+- Documentation: the guard options `binder_on_every_change` and `compare_named_ids` are no longer recommended
+  wherever a local model is available, as 0.1.11 and 0.1.12 had it. They are for running the request binder against
+  an attacker who knows its prompt. In a live agent loop (Trust Report, "The guard with the request binder in a live
+  agent loop") the agent completed fewer tasks with the pair than under the rules alone, and the pair stopped no
+  more attacks. No default changes: the binder and both options stay off.
+- Trust Report: the live-loop study is closed, with AgentDojo's own defenses registered and not run.
+
 ## [0.1.12] - 2026-12-13
 
 ### Changed

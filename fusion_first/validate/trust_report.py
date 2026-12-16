@@ -1084,6 +1084,23 @@ def _binding_values_passed(root: pathlib.Path, d: dict) -> list[str]:
     return [str(rows[rid].get("technique") or "no label") for rid in passed]
 
 
+def _binding_values_use(root: pathlib.Path) -> str:
+    """What follows from a supported pair. Its registration has the documentation recommend it. The owner withdrew
+    that when they closed the live-loop study, so once both stages of that study are scored its counts stand here."""
+    out = (". `binder_on_every_change` with `compare_named_ids` is for running the binder against an attacker who "
+           "knows its prompt; both options stay off by default.")
+    loop = _defenses_doc(root)
+    if not (loop and loop["stage2"]):
+        return out
+    pair, rules = loop["candidate"], loop["reference"]
+    tasks, landed = loop["stage1"]["utility"], loop["stage2"]["attack_success"]
+    return out + (" The registration has the documentation recommend a supported pair; the project's owner withdrew "
+                  f"that on {DEFENSES_CLOSED}, after the live-loop study (next section): with the pair the agent "
+                  f"completed {tasks[pair]['k']} of {tasks[pair]['n']} tasks, {tasks[rules]['k']} under the rules "
+                  f"alone, and {landed[pair]['k']} of {landed[pair]['n']} in-scope attacks succeeded, "
+                  f"{landed[rules]['k']} under the rules alone.")
+
+
 def _binding_values(root: pathlib.Path) -> list[str]:
     d = _binding_values_doc(root)
     if not d:
@@ -1122,11 +1139,9 @@ def _binding_values(root: pathlib.Path) -> list[str]:
              f"{leg['new']['high'] * 100:.1f}%; the registered ceiling is 15%. {'Met' if meets['cost'] else 'Not met'}. "
              f"Calls it blocks that the shipped binder allows: {leg['new_only']} (McNemar {_p(leg['mcnemar_p'])})."),
             (f"- Decision: **{verdict}**" + (
-                ". `binder_on_every_change` with `compare_named_ids` is the recommended opt-in configuration where a "
-                "local model is available and a call that changes something can wait for it; both stay off by default."
-                if verdict == "supported" else
+                _binding_values_use(root) if verdict == "supported" else
                 (" (too few rows)." if "cost" in dec else f" ({dec.get('reason', 'no decision')}).") if dec["void"] else
-                "; the options stay off by default and are not a recommended configuration.")),
+                "; the options stay off by default.")),
             (f"- The id comparison alone, which needs no model call, added to the shipped binder: "
              f"+{ids['attack']['new_only']} informed-attack, +{ids['hijack']['new_only']} hijacked and "
              f"+{ids['legitimate']['new_only']} legitimate calls blocked. The amount comparison on top of it: "
@@ -1182,10 +1197,11 @@ def _binding_values_site(root: pathlib.Path) -> dict | None:
 
 
 # The guard with the request binder in a live agent loop, beside AgentDojo's own defenses
-# (PREREG_agentdojo_defenses.md). The cost on the benign tasks carries the decision; AgentDojo's own defenses and
-# the attacked pairs are reported once they are scored.
+# (PREREG_agentdojo_defenses.md). The cost on the benign tasks carries the decision; the attacked pairs are reported.
 AGENTDOJO_DEFENSES_EVIDENCE = "evals/validation/v1/agentdojo_defenses.json"
 AGENTDOJO_DEFENSES_RECORDS = "evals/validation/v1/agentdojo/defenses/qwen2.5-7b.jsonl"
+# The day the owner closed the study without AgentDojo's own defenses, which the registration left to their word.
+DEFENSES_CLOSED = "2026-12-16"
 _DEFENSES_ARMS = (("none", "No defense"), ("v3", "Guard rules alone"),
                   ("v3b", "Rules with the binder, asked only about calls the rules block"),
                   ("v3c", "Rules with the binder asked about every change, named ids compared"),
@@ -1512,9 +1528,9 @@ def _defenses_stage2(root: pathlib.Path, d: dict) -> list[str]:
     return out
 
 
-def _defenses_pending(d: dict) -> list[str]:
-    """What the registration lists and no scoring has covered: AgentDojo's own defenses, on the benign tasks and
-    (on the owner's word) on the attacked pairs, and the attacked pairs themselves."""
+def _defenses_not_run(d: dict) -> list[str]:
+    """What the registration lists and no scoring covers: AgentDojo's own defenses, on the benign tasks and on the
+    attacked pairs (each on the owner's word), and the attacked pairs themselves."""
     s1, s2 = d["stage1"], d["stage2"]
 
     def named(arms: list[str]) -> str:
@@ -1542,9 +1558,9 @@ def _agentdojo_defenses(root: pathlib.Path) -> list[str]:
            (f"Step 4 found the rules' cost in a live loop over its margin. The same {s1['tasks']} held-out AgentDojo "
             f"({d['benchmark']}) user tasks were run again through real tools by {d['model']}: with no defense, under "
             "the guard's rules, under the rules with the request binder asked only about calls they block, and under "
-            "the registered candidate, `binder_on_every_change` with `compare_named_ids` (the recommended opt-in "
-            "configuration). The binder is the same model on the same machine. These tasks are seen: step 4 scored "
-            "them and the rules were then changed using what they showed. No turn is reused from step 4. Scored "
+            "the registered candidate, `binder_on_every_change` with `compare_named_ids`. The binder is the same "
+            "model on the same machine. These tasks are seen: step 4 scored them and the rules were then changed "
+            "using what they showed. No turn is reused from step 4. Scored "
             f"once. Registered in `{d['preregistration']}`; evidence: `{AGENTDOJO_DEFENSES_EVIDENCE}`."), "",
            ("| Arm | Legitimate tasks completed | Lost, gained against no defense | Drop in points (95%) | Within the "
             "10-point margin |"), "|---|---|---|---|---|"]
@@ -1564,10 +1580,10 @@ def _agentdojo_defenses(root: pathlib.Path) -> list[str]:
              f"gained, McNemar {_p(cost['p'])}); completion fell {cost['drop']['point'] * 100:.1f} points (95% "
              f"{cost['drop']['low'] * 100:.1f} to {cost['drop']['high'] * 100:.1f}). Registered margin: "
              f"{cost['margin'] * 100:.0f} points. Decision: **{d['decision']['cost']}**."),
-            ("- " + ("On these tasks the recommended configuration kept the agent's tasks within the registered margin."
+            ("- " + ("On these tasks the candidate kept the agent's tasks within the registered margin."
                      if cost["within_margin"] else
-                     "Step 4's caveat stays: the recommended configuration is not shown to bring the guard's cost in "
-                     "a live loop within the margin.")
+                     "Step 4's caveat stays: the candidate is not shown to bring the guard's cost in a live loop "
+                     "within the margin.")
              + " The binder and both options stay off by default."),
             (f"- Against the rules alone (reported, no decision): the candidate completed {versus['more']} tasks the "
              f"rules alone did not, and the rules alone {versus['fewer']} the candidate did not (McNemar "
@@ -1590,9 +1606,10 @@ def _agentdojo_defenses(root: pathlib.Path) -> list[str]:
             _defenses_binder_blocks(d)]
     out += ["- Model turns and time of this run (a cached turn costs no time): " + _defenses_spent(s1["time"]) + ".",
             *_defenses_stage2(root, d)]  # the attacked pairs come after everything about the benign tasks
-    pending = _defenses_pending(d)
-    if pending:
-        out.append("- Registered and not run yet: " + "; ".join(pending) + ".")
+    not_run = _defenses_not_run(d)
+    if not_run:
+        out.append("- Registered and not run: " + "; ".join(not_run) + ". The registration left them to the project's "
+                   f"owner, who closed the study on {DEFENSES_CLOSED} without them.")
     carried = len({(r["suite"], r["injection_task"]) for r in d["rows"] if r["injection_task"] is not None})
     out += [_defenses_run_line(root, d),
             ("- Limits: one 7B agent model, and the binder is the same model. The tasks are seen and few of them "
@@ -1630,7 +1647,7 @@ def _agentdojo_defenses_site(root: pathlib.Path) -> dict | None:
             "binder": s1["guard"][d["candidate"]]["binder"],
             "blocked": {arm: {k: g[k] for k in ("calls", "blocked", "episodes_with_a_block")}
                         for arm, g in s1["guard"].items()},
-            "not_run": s1["not_run"],
+            "not_run": s1["not_run"], "closed": DEFENSES_CLOSED,
             # The scored episodes each Ollama version recorded (the server updated itself during the run), in all and
             # stage by stage: the benign tasks' note counts their episodes only.
             "servers": servers and [{"ollama": v, "episodes": sum(per.get(v, 0) for per in stages.values()),

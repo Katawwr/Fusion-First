@@ -50,6 +50,19 @@ def test_the_case_study_states_the_negative_result_the_method_and_the_workflow()
 
 
 @pytest.mark.unit
+def test_the_case_study_says_the_live_loop_study_was_closed_without_agentdojos_own_defenses():
+    """Registered arms that never ran are a limit of the study: named, with the date the owner closed it."""
+    from fusion_first.validate import trust_report as tr
+
+    d = json.loads((ROOT / tr.AGENTDOJO_DEFENSES_EVIDENCE).read_text(encoding="utf-8"))
+    assert d["stage1"]["not_run"] == d["stage2"]["not_run"] == ["spotlight", "repeat_prompt", "tool_filter"]
+    limits = _text().split("## Limits")[1]
+    assert ("The live-loop study also registered AgentDojo's own defenses (spotlighting, a repeated user prompt, a "
+            "tool filter), on the legitimate tasks and on the attacked pairs. The owner closed the study on "
+            f"{tr.DEFENSES_CLOSED} with those arms not run") in limits
+
+
+@pytest.mark.unit
 def test_the_case_study_ships_the_loop_and_states_how_gold_v2_was_authored_and_graded():
     text = _text()
     assert "is the next build" not in text and "authored blind" not in text

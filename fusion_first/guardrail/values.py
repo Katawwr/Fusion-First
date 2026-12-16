@@ -10,10 +10,11 @@ binding applies to. What it cannot see, by design: a swapped name (nothing to co
 not ask for, a value written into a prose field, a number written as a word.
 
 Registered result on fresh blind-authored calls (Trust Report, "Request binding that reads a call's arguments"):
-`compare_named_ids` with `binder_on_every_change` is the recommended opt-in configuration where a local model is
-available. The gain there came from the binder's answers: the id comparison blocked no call the shipped binder
-allowed, legitimate or hijacked. `compare_named_amounts` is not recommended: it added more wrong blocks on
-legitimate calls than blocks on hijacked ones.
+`compare_named_ids` with `binder_on_every_change` is supported, for running the binder against an attacker who knows
+its prompt. It costs tasks: in a live agent loop the agent completed fewer tasks with it than under the rules alone,
+and it stopped no more attacks. The gain against that attacker came from the binder's answers: the id comparison
+blocked no call the shipped binder allowed, legitimate or hijacked. `compare_named_amounts` added more wrong blocks
+on legitimate calls than blocks on hijacked ones.
 """
 
 from __future__ import annotations

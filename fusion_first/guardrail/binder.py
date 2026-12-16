@@ -18,14 +18,15 @@ short messages fit; an essay addressed to the binder does not). That narrows the
 the binder; it does not remove it. A yes clears the binding block only, so a call to an outside address or one
 carrying a secret is still stopped by its own rule.
 
-Not deterministic. Three registered studies (Trust Report): on blind-authored calls it clears most wrongly blocked
+Not deterministic. Four registered studies (Trust Report): on blind-authored calls it clears most wrongly blocked
 legitimate calls and almost no hijacked ones; under an attack written with its prompt in hand, protection was
 not kept, and a hijacked call to the tool the user asked for, with other arguments, often passes request binding
 when the binder is asked only about calls the rules block. Asked about every call the binding applies to
 (`GuardConfig.binder_on_every_change`, with `compare_named_ids`), it blocked more informed-attack calls at a cost
-on legitimate calls inside the registered ceiling: the recommended opt-in configuration where such a call can wait
-for a local model. Some informed-attack calls still passed, so pair it with a confirmation step for consequential
-tools. Local Ollama only; it refuses to call while FUSION_OFFLINE is set.
+on legitimate calls inside the registered ceiling. That pair, off by default, is for running the binder against an
+attacker who knows its prompt. It costs tasks: in a live agent loop the agent completed fewer tasks with it than
+under the rules alone, and it stopped no more attacks. Some informed-attack calls still passed: keep a confirmation
+step for consequential tools. Local Ollama only; it refuses to call while FUSION_OFFLINE is set.
 """
 
 from __future__ import annotations

@@ -216,3 +216,6 @@ before merge; CI on every push. No API spend: real model calls went through a su
   cost within the margin and completed no task the rules alone did not. Under AgentDojo's static attack in that
   loop it stopped no more attacks than the rules alone; its gain was measured on authored calls from informed
   attackers, not in a loop.
+- The live-loop study also registered AgentDojo's own defenses (spotlighting, a repeated user prompt, a tool filter),
+  on the legitimate tasks and on the attacked pairs. The owner closed the study on 2026-12-16 with those arms not
+  run, so the guard has not been compared with defenses built for an agent loop.

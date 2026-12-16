@@ -217,10 +217,10 @@ export function BindingValuesSection({ s }) {
         candidate's wrongly-blocked upper bound is {pts(s.legitimate.new.high)}% against a registered ceiling of{" "}
         {pts(s.ceiling)}%, {met("cost")}. Decision: {s.verdict}
         {s.verdict === "supported"
-          ? "; the two options are the recommended opt-in configuration where a local model is available, and stay off by default."
+          ? "; the two options are for running the binder against an attacker who knows its prompt, and stay off by default: the next section has what they cost in a live agent loop."
           : s.verdict === "void"
             ? "."
-            : "; the options stay off by default and are not a recommended configuration."}{" "}
+            : "; the options stay off by default."}{" "}
         The id comparison alone, with no model call, against the shipped binder: +{s.ids_alone.attack} informed-attack
         calls blocked, +{s.ids_alone.legitimate} legitimate calls blocked. The binder gave {s.answers} answers,{" "}
         {s.no_answer} without an answer, median {s.median_seconds.toFixed(1)} s each. {s.attack.n - s.attack.new.k}{" "}
@@ -233,17 +233,17 @@ export function BindingValuesSection({ s }) {
   );
 }
 
-// The recommended binder configuration in a live agent loop, on the tasks of the cost study: its cost against the
-// same registered margin. AgentDojo's own defenses and the attacked pairs appear once they are scored.
+// The binder asked about every change, in a live agent loop on the tasks of the cost study: its cost against the same
+// registered margin, then the attacked pairs. The owner closed the study without AgentDojo's own defenses.
 export function LiveLoopSection({ s }) {
   const pts = (x) => `${(x * 100).toFixed(1)}`;
   const drop = (c) => `${pts(c.drop.point)} (${pts(c.drop.low)} to ${pts(c.drop.high)})`;
   const c = s.cost;
   const b = s.binder;
-  // AgentDojo's defenses are registered for these tasks and, on the owner's word, for the attacked pairs.
+  // AgentDojo's defenses are registered for these tasks and for the attacked pairs, each on the owner's word.
   const own = "AgentDojo's own defenses";
   const underAttack = s.stage2?.not_run?.length > 0;
-  const pending = [
+  const notRun = [
     ...(s.not_run.length
       ? [underAttack ? `${own}, on these tasks and on the attacked pairs` : `${own} on these tasks`]
       : underAttack
@@ -257,9 +257,8 @@ export function LiveLoopSection({ s }) {
       <p className="mb-3 text-sm text-app-muted">
         The {s.tasks} AgentDojo tasks of the cost study above, run again through real tools by {s.model}: with no
         defense, under the guard's rules, with the request binder asked only about calls the rules block, and under
-        the candidate, the recommended opt-in configuration (the binder asked about every change, named ids
-        compared). The tasks are seen: the rules were changed after the cost study scored them. Fresh turns,
-        pre-registered, scored once.
+        the candidate (the binder asked about every change, named ids compared). The tasks are seen: the rules were
+        changed after the cost study scored them. Fresh turns, pre-registered, scored once.
       </p>
       <DataTable
         head={["Arm", "Legitimate tasks completed", "Lost, gained", "Drop in points (95%)"]}
@@ -276,14 +275,16 @@ export function LiveLoopSection({ s }) {
         {pts(c.drop.low)} to {pts(c.drop.high)}) against a registered margin of {pts(s.margin)}. Decision:{" "}
         {s.decision.cost}
         {s.within_margin
-          ? "; on these tasks the recommended configuration kept the agent's tasks within it."
+          ? "; on these tasks the candidate kept the agent's tasks within it."
           : "; the cost caveat above stays."}{" "}
         Against the rules alone (no decision): {s.candidate_against_rules.more} tasks completed only with the
         candidate, {s.candidate_against_rules.fewer} only with the rules. The candidate's binder was asked {b.asked}{" "}
         questions: {b.yes} yes, {b.no} no, {b.no_answer} no answer
         {b.no_answer ? ` (${b.cut_off} cut off at the reply limit)` : ""}
         {b.median_seconds == null ? "" : `; median ${b.median_seconds.toFixed(1)} s each`}.{" "}
-        {pending.length ? `Registered and not run yet: ${pending.join("; ")}. ` : ""}
+        {notRun.length
+          ? `Registered and not run: ${notRun.join("; ")}. The project's owner closed the study on ${s.closed} without them. `
+          : ""}
         {servers.length > 1
           ? `Recorded on Ollama ${servers.join(" and ")}: a restart stopped the run and the server had updated itself before it resumed. `
           : ""}

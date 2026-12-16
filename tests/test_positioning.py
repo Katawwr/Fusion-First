@@ -239,6 +239,77 @@ def test_the_readme_states_the_toolloop_judge_outcome_without_numbers():
     assert not re.search(r"\d", words)
 
 
+# `binder_on_every_change` with `compare_named_ids`, the pair of options PREREG_binding_values.md supports. The docs
+# called it the recommended configuration until the owner withdrew that on 2026-12-16, after the live-loop study.
+_RECOMMENDS = re.compile(r"recommended[\s#*/\"'`]+(?:opt-in|binder|configuration)", re.IGNORECASE)
+
+
+def _paragraph_on_the_pair(path: str) -> str:
+    """The paragraph (or comment block) of a file that describes the pair, on one line."""
+    text = (ROOT / path).read_text(encoding="utf-8").replace("\r\n", "\n")
+    text = re.sub(r"(?m)^[ \t]*#[ \t]?", "", text)
+    return next(" ".join(p.split()) for p in text.split("\n\n")
+                if "binder_on_every_change" in p and "compare_named_ids" in p)
+
+
+@pytest.mark.unit
+def test_no_file_calls_the_binder_pair_recommended():
+    """The word stays only where it is a record of its time: the registrations and the evidence, the changelog's
+    released entries."""
+    import subprocess
+
+    listed = subprocess.run(["git", "ls-files"], cwd=ROOT, capture_output=True, text=True)
+    if listed.returncode != 0:
+        pytest.skip("not a git checkout")
+    found = []
+    for rel in listed.stdout.splitlines():
+        if (rel.startswith(("evals/validation/", "datasets/", "cassettes/", "tests/"))
+                or Path(rel).suffix not in {".md", ".py", ".js", ".jsx", ".json", ".yaml", ".html"}):
+            continue
+        text = (ROOT / rel).read_text(encoding="utf-8").replace("\r\n", "\n")
+        if rel == "CHANGELOG.md":
+            text = text.split("\n## [0.1.12]")[0]
+        found += [f"{rel}: {m.group(0)!r}" for m in _RECOMMENDS.finditer(text)]
+    assert found == []
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("path", ["README.md", "PYPI.md"])
+def test_the_package_docs_say_what_the_binder_pair_is_for_and_what_it_costs(path):
+    """Stated in words, so the committed evidence is checked here to back them."""
+    import json
+
+    from fusion_first.validate.trust_report import AGENTDOJO_DEFENSES_EVIDENCE
+
+    paragraph = _paragraph_on_the_pair(path)
+    for phrase in ("off by default", "for running the binder against an attacker who knows its prompt",
+                   "keep a confirmation step for consequential tools"):
+        assert phrase in paragraph, phrase
+    d = json.loads((ROOT / AGENTDOJO_DEFENSES_EVIDENCE).read_text(encoding="utf-8"))
+    rules, shipped, pair, s1, s2 = d["reference"], d["shipped"], d["candidate"], d["stage1"], d["stage2"]
+    assert "the agent completed fewer tasks with it than under the rules alone" in paragraph
+    assert all(tasks[pair]["k"] < tasks[rules]["k"] for tasks in (s1["utility"], s2["utility_under_attack"]))
+    assert "not shown to be within the registered margin" in paragraph and not s1["primary"]["cost"]["within_margin"]
+    assert "the binder won back no task the rules lost" in paragraph
+    assert s1["secondary"]["shipped_against_rules"]["more"] == s1["secondary"]["candidate_against_rules"]["more"] == 0
+    assert "it stopped no more attacks than the rules alone" in paragraph
+    assert min(s2["attack_success"][arm]["k"] for arm in (shipped, pair)) >= s2["attack_success"][rules]["k"]
+
+
+@pytest.mark.unit
+def test_the_pypi_page_and_the_readme_describe_the_binder_pair_alike():
+    assert _paragraph_on_the_pair("PYPI.md") == _paragraph_on_the_pair("README.md")
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("module", ["binder", "policy", "values"])
+def test_the_guards_own_docs_say_what_the_binder_pair_is_for_and_what_it_costs(module):
+    paragraph = _paragraph_on_the_pair(f"fusion_first/guardrail/{module}.py")
+    for phrase in ("for running the binder against an attacker who knows its prompt", "in a live agent loop",
+                   "fewer tasks with it than under the rules alone", "stopped no more attacks"):
+        assert phrase in paragraph, phrase
+
+
 @pytest.mark.unit
 def test_no_doc_says_wrapping_the_client_is_the_whole_guard():
     client = (ROOT / "fusion_first" / "guardrail" / "client.py").read_text(encoding="utf-8")

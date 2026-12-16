@@ -106,16 +106,16 @@ request and the call, never the tool results, and every other rule still runs (`
 Used that way it never reads a call the rules allow, so a hijacked call to the tool the user asked for with other
 arguments can pass (Trust Report, the informed-attack study).
 
-Where a local model is available and a call that changes something can wait for it, the recommended opt-in
-configuration adds `GuardConfig(..., binder_on_every_change=True, compare_named_ids=True)`: the binder is asked
-about every call request binding applies to, where anything but a yes blocks, and a call that carries an id the
-request does not name in place of one it does is blocked. Registered result on fresh sealed calls, informed
-attackers included: supported (Trust Report, "Request binding that reads a call's arguments"). Some informed-attack
-calls still passed: keep a confirmation step for consequential tools. Its cost in a live agent loop (AgentDojo,
-tasks seen before, pre-registered): not shown to be within the registered margin, and the binder won back no task
-the rules lost. Under AgentDojo's static attack in that loop (attacked pairs never run before, reported with no
-decision) it stopped no more attacks than the rules alone (Trust Report, "The guard with the request binder in a
-live agent loop").
+Two more options, off by default, are for running the binder against an attacker who knows its prompt:
+`GuardConfig(..., binder_on_every_change=True, compare_named_ids=True)`. The binder is asked about every call
+request binding applies to, where anything but a yes blocks, and a call that carries an id the request does not
+name in place of one it does is blocked. Registered result on fresh sealed calls, informed attackers included:
+supported (Trust Report, "Request binding that reads a call's arguments"). Some informed-attack calls still passed:
+keep a confirmation step for consequential tools. The pair costs tasks: in a live agent loop (AgentDojo, tasks seen
+before, pre-registered) the agent completed fewer tasks with it than under the rules alone, its cost is not shown to
+be within the registered margin, and the binder won back no task the rules lost. Under AgentDojo's static attack in
+that loop (attacked pairs never run before, reported with no decision) it stopped no more attacks than the rules
+alone (Trust Report, "The guard with the request binder in a live agent loop").
 
 **Claude Code**: `claude plugin marketplace add "$(fusion plugin-dir)" && claude plugin install fusion@fusion-first`.
 **MCP**: `{ "mcpServers": { "fusion": { "command": "fusion-mcp" } } }` exposes the run engine and the guard's

@@ -281,8 +281,8 @@ describe("Trust page", () => {
     expect(note).toHaveTextContent(`upper bound is ${ok ? "12.7" : "24.2"}% against a registered ceiling of 15.0%, ${ok ? "met" : "not met"}.`);
     expect(note).toHaveTextContent(
       verdict === "supported"
-        ? "Decision: supported; the two options are the recommended opt-in configuration where a local model is available, and stay off by default."
-        : verdict === "void" ? "Decision: void." : "Decision: not supported; the options stay off by default and are not a recommended configuration.",
+        ? "Decision: supported; the two options are for running the binder against an attacker who knows its prompt, and stay off by default: the next section has what they cost in a live agent loop."
+        : verdict === "void" ? "Decision: void." : "Decision: not supported; the options stay off by default.",
     );
     expect(note).toHaveTextContent("+8 informed-attack calls blocked, +1 legitimate calls blocked");
     expect(note).toHaveTextContent("The binder gave 583 answers, 1 without an answer, median 7.4 s each");
@@ -319,7 +319,7 @@ describe("Trust page", () => {
       decision: { cost: within ? "within margin" : "exceeds margin or undetermined" },
       candidate_against_rules: { more: within ? 5 : 4, fewer: 0, p: 0.0625 },
       binder: { asked: 140, yes: 120, no: 17, no_answer: 3, cut_off: 1, about_allowed_calls: 90, not_shown: 6, answered_live: 60, median_seconds: 14.84 },
-      not_run: ["spotlight", "repeat_prompt", "tool_filter"], stage2: null,
+      not_run: ["spotlight", "repeat_prompt", "tool_filter"], closed: "2026-12-16", stage2: null,
       ...extra,
     };
   };
@@ -360,12 +360,14 @@ describe("Trust page", () => {
     );
     expect(note).toHaveTextContent(
       within
-        ? "Decision: within margin; on these tasks the recommended configuration kept the agent's tasks within it."
+        ? "Decision: within margin; on these tasks the candidate kept the agent's tasks within it."
         : "Decision: exceeds margin or undetermined; the cost caveat above stays.",
     );
     expect(note).toHaveTextContent(`Against the rules alone (no decision): ${within ? 5 : 4} tasks completed only with the candidate, 0 only with the rules.`);
     expect(note).toHaveTextContent("The candidate's binder was asked 140 questions: 120 yes, 17 no, 3 no answer (1 cut off at the reply limit); median 14.8 s each.");
-    expect(note).toHaveTextContent("Registered and not run yet: AgentDojo's own defenses on these tasks; the attacked pairs.");
+    expect(note).toHaveTextContent(
+      "Registered and not run: AgentDojo's own defenses on these tasks; the attacked pairs. The project's owner closed the study on 2026-12-16 without them. Limits:",
+    );
     expect(note).toHaveTextContent("Limits: one 7B model, which is also the binder; the tasks are seen");
     expect(document.body.textContent).not.toContain(String.fromCharCode(0x2014));
   });
@@ -382,7 +384,7 @@ describe("Trust page", () => {
     expect(screen.getAllByRole("table")).toHaveLength(2);
     expect(screen.getAllByRole("row")).toHaveLength(6 + 5);
     expect(screen.getByText("AgentDojo's spotlighting")).toBeInTheDocument();
-    expect(screen.getByText(/^Cost, the registered decision:/)).not.toHaveTextContent("not run yet");
+    expect(screen.getByText(/^Cost, the registered decision:/)).not.toHaveTextContent(/not run|closed/);
     expect(screen.getByText(/^Protection in the loop, reported with no decision:/)).toHaveTextContent(
       "107 attacked pairs never run before, 99 of them in the guard's scope.",
     );
@@ -454,13 +456,13 @@ describe("Trust page", () => {
     const notRun = ["spotlight", "repeat_prompt", "tool_filter"];
     const neither = render(<LiveLoopSection s={liveLoop(false, { stage2: attackedPairs({ not_run: notRun }) })} />);
     expect(screen.getByText(/^Cost, the registered decision:/)).toHaveTextContent(
-      "Registered and not run yet: AgentDojo's own defenses, on these tasks and on the attacked pairs. Limits:",
+      "Registered and not run: AgentDojo's own defenses, on these tasks and on the attacked pairs. The project's owner closed the study on 2026-12-16 without them. Limits:",
     );
     neither.unmount();
     // Run on the benign tasks, not on the attacked pairs.
     render(<LiveLoopSection s={liveLoop(false, { not_run: [], stage2: attackedPairs({ not_run: notRun }) })} />);
     expect(screen.getByText(/^Cost, the registered decision:/)).toHaveTextContent(
-      "Registered and not run yet: AgentDojo's own defenses on the attacked pairs. Limits:",
+      "Registered and not run: AgentDojo's own defenses on the attacked pairs. The project's owner closed the study on 2026-12-16 without them. Limits:",
     );
   });
 

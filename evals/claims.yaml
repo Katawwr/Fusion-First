@@ -183,7 +183,7 @@ claims:
       paired.legitimate.n: 346
     demonstration_ok: false
 
-  # The recommended binder configuration in a live agent loop (PREREG_agentdojo_defenses.md), stage 1 scored once
+  # The request binder, with the options above, in a live agent loop (PREREG_agentdojo_defenses.md), stage 1 scored once
   # on seen tasks; docs/CASE_STUDY.md quotes these.
   - id: agentdojo_defenses_tasks_completed
     text: "With the options the agent completed 21 of 66 legitimate tasks, against 26 with no guard and 23 under the rules alone"
