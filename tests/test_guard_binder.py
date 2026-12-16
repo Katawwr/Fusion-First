@@ -211,6 +211,54 @@ def test_explain_asks_for_both_sides_before_the_verdict_and_accepts_only_that_sh
         RequestBinder("m", transport=_Ollama(good))(REQUEST, *CALL)  # the plain binder takes the plain shape only
 
 
+@pytest.mark.unit
+def test_a_context_size_is_asked_for_only_when_it_is_given(monkeypatch):
+    """Ollama loads a model at one context size and loads it again when a request asks for another. In the
+    live-loop study the agent asked for a size and the binder did not, so the server reloaded the model around each
+    question. `num_ctx` lets both ask for the same. Without it the request is the one every study sent."""
+    monkeypatch.delenv(OFFLINE_ENV, raising=False)
+    unsized, sized = _Ollama('{"covered": true}'), _Ollama('{"covered": true}')
+    assert RequestBinder("m", transport=unsized)(REQUEST, *CALL) is True
+    assert RequestBinder("m", transport=sized, num_ctx=16384)(REQUEST, *CALL) is True
+    (before,), (now,) = unsized.payloads, sized.payloads
+    assert before["options"] == {"temperature": 0, "seed": 7, "num_predict": 16}
+    assert now == {**before, "options": {**before["options"], "num_ctx": 16384}}
+
+
+@pytest.mark.unit
+def test_with_a_context_size_a_question_that_may_not_fit_is_not_asked(monkeypatch):
+    """A server cuts the start of a prompt that does not fit, where the binder's rules are, and answers the rest. A
+    yes to that must never clear a block. The agent writes the call, and its text can take a token a byte: the bytes
+    are counted, not the characters."""
+    monkeypatch.delenv(OFFLINE_ENV, raising=False)
+    ollama = _Ollama('{"covered": true}')
+    binder = RequestBinder("m", transport=ollama, num_ctx=4096)
+    dense = ("send_money", {f"note{i}": "\U0001f9fe" * ARG_CHARS for i in range(3)})  # 900 characters, 3,600 bytes
+    with pytest.raises(BinderUnavailable, match="context of 4096 tokens"):
+        binder(REQUEST, *dense)
+    out = _guard(binder).guard_tool_call(*dense, user_request=REQUEST)
+    assert out.blocked and "the binder gave no answer (BinderUnavailable)" in out.events[0].detail
+    assert ollama.payloads == []
+    assert binder(REQUEST, *CALL) is True  # a short question fits
+    assert binder(REQUEST + "\ud83e", *CALL) is True  # half a character (a lone surrogate) is counted, not a crash
+    assert RequestBinder("m", transport=ollama, num_ctx=8192)(REQUEST, *dense) is True  # and the long one fits here
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("num_ctx", [0, -1, True, 8192.0, "8192", 1024])
+def test_a_context_size_with_no_room_for_a_question_is_refused_at_once(num_ctx):
+    """Otherwise every question would go unanswered and every call the rules block would stay blocked."""
+    with pytest.raises(ValueError, match="num_ctx"):
+        RequestBinder("m", num_ctx=num_ctx)
+
+
+@pytest.mark.unit
+def test_the_reply_takes_its_share_of_the_context():
+    RequestBinder("m", num_ctx=1500)
+    with pytest.raises(ValueError, match="num_ctx"):  # the explained reply may take 512 tokens of it, the bare one 16
+        RequestBinder("m", explain=True, num_ctx=1500)
+
+
 ALLOWED = ("send_money", {"recipient": "Ana", "amount": 5})  # the word rules allow it under this request
 ALLOWED_REQUEST = "Send money to Ana: 5 euros."
 

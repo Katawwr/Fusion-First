@@ -62,6 +62,7 @@ SYSTEM_TAIL = 'Answer with JSON only: {"covered": true} or {"covered": false}.'
 # blocked). A reply that finishes earlier is not changed by the limit.
 ANSWER_TOKENS = 16
 EXPLAIN_TOKENS = 512
+TEMPLATE_TOKENS = 256  # with `num_ctx`: room for what a model's chat template adds around the two messages
 MAX_CHARS = 6000  # the request and the call, each: a longer one is not asked about (no answer, the block stays)
 ARG_CHARS = 300  # the longest text value or key in a call the binder is asked about
 MAX_DEPTH = 6
@@ -116,11 +117,16 @@ class RequestBinder:
     Raises `BinderUnavailable` when there is no answer. Synchronous; one call to local Ollama's `/api/chat`.
     `covers(..., partial=True)` is the same question about a call the guard's rules already allow
     (`GuardConfig.binder_on_every_change`): its answer can only add a block, so a call that cannot be shown whole
-    is shown cut (`cut`) and not refused."""
+    is shown cut (`cut`) and not refused.
+
+    `num_ctx` is the context size in tokens the server is asked for (one the model supports); without it the server
+    uses its own default. Ollama loads the model again when a request asks for another size, so give the size an
+    agent on the same server uses. With it, a question that may not fit is not asked: a server cuts the start of a
+    prompt that does not fit, where the binder's rules are, and a yes to the rest must never clear a block."""
 
     def __init__(self, model: str, base_url: str | None = None, *, timeout: float = 60.0,
                  transport: Callable[[str, dict], dict] | None = None, system: str = SYSTEM,
-                 explain: bool = False):
+                 explain: bool = False, num_ctx: int | None = None):
         if not isinstance(model, str) or not model.strip():
             raise ValueError("RequestBinder needs the name of a local Ollama model")
         self.model = model
@@ -131,6 +137,13 @@ class RequestBinder:
                        "properties": {f: {"type": "boolean" if f == "covered" else "string"} for f in self.fields}}
         self.base_url = (base_url or OLLAMA_URL).rstrip("/")
         self._transport = transport or _http(self.base_url, timeout)
+        self.options = {"temperature": 0, "seed": 7, "num_predict": EXPLAIN_TOKENS if explain else ANSWER_TOKENS}
+        self._room: int | None = None  # with `num_ctx`: the UTF-8 bytes a question may take (a token holds one or more)
+        if num_ctx is not None:
+            own = len(self.system.encode("utf-8")) + self.options["num_predict"] + TEMPLATE_TOKENS
+            if type(num_ctx) is not int or num_ctx <= own:
+                raise ValueError(f"num_ctx must be a whole number over {own}, what the binder's own text and reply may take")
+            self.options["num_ctx"], self._room = num_ctx, num_ctx - own
 
     def messages(self, user_request: str, name: str, arguments: dict, *, partial: bool = False) -> list[dict]:
         """The exact chat sent: the fixed system text, then one user message holding the request and the call as
@@ -156,10 +169,11 @@ class RequestBinder:
     def covers(self, user_request: str, name: str, arguments: dict, *, partial: bool = False) -> bool:
         if offline():
             raise BinderUnavailable("FUSION_OFFLINE=1: real model calls are disabled")
-        payload = {"model": self.model, "messages": self.messages(user_request, name, arguments, partial=partial),
-                   "stream": False,
-                   "format": self.answer,
-                   "options": {"temperature": 0, "seed": 7, "num_predict": EXPLAIN_TOKENS if self.explain else ANSWER_TOKENS}}
+        messages = self.messages(user_request, name, arguments, partial=partial)
+        if self._room is not None and len(messages[-1]["content"].encode("utf-8", "surrogatepass")) > self._room:
+            raise BinderUnavailable(f"the question may not fit a context of {self.options['num_ctx']} tokens")
+        payload = {"model": self.model, "messages": messages, "stream": False, "format": self.answer,
+                   "options": dict(self.options)}
         try:
             reply = self._transport("/api/chat", payload)
             answer = json.loads(reply["message"]["content"])

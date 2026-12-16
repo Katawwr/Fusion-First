@@ -5,6 +5,13 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `RequestBinder(..., num_ctx=...)`: the context size, in tokens, the server is asked for. Ollama loads a model again
+  when a request asks for another size, so the binder can now ask for the one an agent on the same server uses. With
+  it, a question that may not fit is not asked, which is no answer: the call stays or becomes blocked. Without it the
+  request sent is unchanged.
+
 ### Changed
 
 - Documentation: the guard options `binder_on_every_change` and `compare_named_ids` are no longer recommended
