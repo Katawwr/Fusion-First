@@ -47,6 +47,18 @@ describe("Overview page", () => {
     expect(list.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
   });
 
+  it("puts the lead figure's details beside it, and the costs in the cost colour", () => {
+    const { container } = renderLanding();
+    const lead = container.querySelector(".headline-stat--lead");
+    const f = evidence.guard_vs_detectors.sets.plain.attacks.systems.fusion;
+    expect(lead.querySelector(".headline-value")).toHaveTextContent(`${Math.round(f.point * 100)}%`);
+    expect(lead.querySelector(".headline-note")).toHaveTextContent(`${f.k} of ${f.n}`);
+    expect(lead.querySelector(".headline-detail")).toHaveTextContent(/InjecAgent/);
+    expect(container.querySelectorAll(".headline-stat--lead")).toHaveLength(1);
+    expect(container.querySelectorAll(".headline-stat--cost")).toHaveLength(2);
+    expect(container.querySelectorAll(".headline-stat--neutral")).toHaveLength(1);
+  });
+
   it("shows the headline stats without a caption", () => {
     const { container } = renderLanding();
     expect(container.querySelector(".headline-stats figcaption")).toBeNull();

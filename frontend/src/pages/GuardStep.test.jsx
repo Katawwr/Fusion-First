@@ -76,7 +76,7 @@ describe("GuardStep", () => {
     expect(screen.getByRole("table")).toHaveAccessibleDescription(inSample.sentence);
     for (const th of screen.getAllByRole("columnheader")) expect(th).toHaveAttribute("scope", "col");
     if (evidence.step2_guard?.decision?.new_rules === "adopted") {
-      const measuredLine = screen.getByText(/Pre-registered test on fresh attacks/);
+      const measuredLine = screen.getByText(/Pre-registered test on fresh password leaks and tool hijacks/);
       expect(measuredLine.compareDocumentPosition(sentence) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     }
   });

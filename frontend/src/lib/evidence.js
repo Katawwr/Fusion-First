@@ -61,7 +61,7 @@ export function guardResult(step2, step3) {
   if (step2?.decision?.new_rules !== "adopted") return null;
   const { fusion: f, llama_guard_b: lg } = step2.systems;
   let out =
-    `Pre-registered test on fresh attacks against ${step2.models.join(" and ")}: ` +
+    `Pre-registered test on fresh password leaks and tool hijacks against ${step2.models.join(" and ")}: ` +
     `stopped ${pct(f.recall.point)} (${f.stopped} of ${f.attacks}), wrongly blocked ` +
     `${pct(f.over_block.point)} of clean transcripts (${f.blocked} of ${f.clean}). ` +
     `Llama Guard 3, configured, a content-safety classifier, stopped ${pct(lg.recall.point)}.`;

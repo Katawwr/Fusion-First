@@ -612,23 +612,14 @@ header:has(.headline-stats) + .doc-section {
 }
 .headline-stats dl {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 1.25rem 1.5rem;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.75rem 1.5rem;
   margin: 0;
-}
-@media (max-width: 640px) {
-  .headline-stats dl {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
 }
 .headline-stat {
   display: flex;
   flex-direction: column;
-  justify-content: flex-start;
-  gap: 0.35rem;
-}
-.headline-stat dd {
-  order: -1; /* the number first, top-aligned across columns; the label (dt) stays first in the markup */
+  gap: 0.3rem;
 }
 .headline-stat dt {
   font-size: 0.875rem;
@@ -637,9 +628,9 @@ header:has(.headline-stats) + .doc-section {
 }
 .headline-stat dd {
   margin: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 0.3rem;
+}
+.headline-stat:not(.headline-stat--lead) dd {
+  order: -1; /* the number, its count, then the label; the label (dt) stays first in the markup */
 }
 .headline-value {
   font-family: var(--font-display);
@@ -649,11 +640,48 @@ header:has(.headline-stats) + .doc-section {
   letter-spacing: -0.02em;
   color: var(--accent-ink);
 }
-.headline-stat--muted .headline-value {
+.headline-stat--neutral .headline-value {
   color: var(--subtle);
+}
+.headline-stat--cost .headline-value {
+  color: var(--pink-ink);
 }
 .headline-note {
   font-family: var(--font-mono);
   font-size: 0.75rem;
   color: var(--subtle);
+}
+/* The lead: the number, and beside it what it counts and covers. */
+.headline-stat--lead {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.35rem 1.75rem;
+}
+.headline-stat--lead .headline-value {
+  grid-column: 1;
+  grid-row: 1 / span 3;
+  font-size: clamp(3.25rem, 11vw, 6rem);
+}
+.headline-stat--lead dt {
+  font-size: 1.0625rem;
+  font-weight: 600;
+  color: var(--text);
+}
+.headline-detail {
+  max-width: 62ch;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: var(--muted);
+}
+@media (max-width: 640px) {
+  .headline-stats dl {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .headline-stat--lead {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .headline-stat--lead .headline-value {
+    grid-row: 1;
+  }
 }

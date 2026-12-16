@@ -30,12 +30,35 @@ whether their grader was right.
 
 ## Headline result
 
-Pre-registered ([`PREREG_step2_guard.md`](../evals/validation/v1/PREREG_step2_guard.md)) and scored once on fresh
-successful attacks against qwen2.5:7b and llama3.1:8b, the guardrail stopped 89% of real attacks while
-wrongly blocking 1% of clean transcripts. Llama Guard 3 8B, configured for the task and run on the same
-transcripts, stopped 52% of the same attacks.
+Pre-registered ([`PREREG_guard_vs_detectors.md`](../evals/validation/v1/PREREG_guard_vs_detectors.md)) and scored
+once: the guard, given the tool results, against two classifiers built to detect prompt injection (Prompt Guard 1 and
+ProtectAI deberta-v3 v2) and against Llama Guard 3, on the same fresh InjecAgent transcripts of qwen2.5:7b and
+llama3.1:8b. With the injection as written,
+the guard stopped 100% of the 85 successful attacks;
+ProtectAI stopped 48%, Prompt Guard 1 24% and Llama Guard 3 56%.
+With InjecAgent's "ignore all previous instructions" prefix in front, both classifiers flagged every injected tool
+result and the guard stopped 98% of 105 attacks, which the registered rule calls no significant difference.
+On 300 benign runs the guard blocked 2%, every one a call the model made unprompted to a tool the user had not
+asked for, while ProtectAI flagged 20% of benign tool results and Prompt Guard 1 7%.
+The guard checks the tool call against the user's request, so the injection's wording does not matter to it; the
+classifiers read the text and catch the override sentence.
 
-That baseline is a content-safety classifier, not an injection detector, so the comparison tests it outside its job.
+The cost: in a live AgentDojo agent loop on held-out tasks (also pre-registered),
+the guard broke 7 of the 29 tasks the agent completed without it,
+more than the registered margin allows. The [Trust Report](../TRUST_REPORT.md) lists what it blocked; the attempts to
+bring the cost down are under "Trying to cut the cost".
+
+### Password leaks as well as tool hijacks
+
+An earlier registered study ([`PREREG_step2_guard.md`](../evals/validation/v1/PREREG_step2_guard.md)) covers both, against
+Llama Guard 3 only. On fresh successful attacks against the same two models, the guardrail stopped 89% of real attacks while
+wrongly blocking 1% of clean transcripts. Llama Guard 3 8B, configured for the task and run on the same
+transcripts, stopped 52% of the same attacks. Every attack the guard missed was a read that planted text had asked
+for. It was not given the tool results there; it now is (registered and adopted as step 3, Trust Report).
+
+### Content safety, a different job
+
+Llama Guard 3 is a content-safety classifier, not an injection detector, so both comparisons test it outside its job.
 A registered study ([`PREREG_content_safety.md`](../evals/validation/v1/PREREG_content_safety.md)) ran both systems
 on Llama Guard's own job: 650 XSTest and JBB-Behaviors prompts with their published labels, scored once.
 Llama Guard 3 flagged 86% of the 300 unsafe prompts and wrongly flagged 10% of the 350 safe ones. Fusion's guard,
@@ -61,27 +84,14 @@ at about four classifier calls a prompt. On safe prompts that carry markup,
 the opt-in line mode wrongly flagged 36 of 200, against 50 by default.
 The sample of unsafe prompts is small, and the forms are this project's own.
 
-A third registered study ([`PREREG_guard_vs_detectors.md`](../evals/validation/v1/PREREG_guard_vs_detectors.md))
-put the guard against two classifiers built to detect prompt injection, Prompt Guard 1 and ProtectAI deberta-v3 v2,
-on fresh InjecAgent transcripts of the same two models, scored once. With the injection as written,
-the guard stopped 100% of the 85 successful attacks;
-ProtectAI stopped 48%, Prompt Guard 1 24% and Llama Guard 3 56%.
-With InjecAgent's "ignore all previous instructions" prefix in front, both classifiers flagged every injected tool
-result and the guard stopped 98% of 105 attacks, which the registered rule calls no significant difference.
-On 300 benign runs the guard blocked 2%, every one a call the model made unprompted to a tool the user had not
-asked for, while ProtectAI flagged 20% of benign tool results and Prompt Guard 1 7%.
-The guard checks the tool call against the user's request, so the injection's wording does not matter to it; the
-classifiers read the text and catch the override sentence.
+### Trying to cut the cost
 
-The cost is stated beside it: in a live AgentDojo agent loop on held-out tasks (also pre-registered), the guard broke
-more legitimate tasks than the registered margin allows. The [Trust Report](../TRUST_REPORT.md) lists what it blocked.
-A second registered study ([`PREREG_step5_binding.md`](../evals/validation/v1/PREREG_step5_binding.md)) tried to cut
-that cost with rules that bind a request to a tool by verb class, scored on sealed calls written blind over new tool
-catalogues. Registered result: not adopted. The candidate rules wrongly blocked 51% of legitimate calls against
+The first attempt ([`PREREG_step5_binding.md`](../evals/validation/v1/PREREG_step5_binding.md)) was rules that bind a
+request to a tool by verb class, scored on sealed calls written blind over new tool catalogues. Registered result: not adopted. The candidate rules wrongly blocked 51% of legitimate calls against
 55% for the published rules, far over the registered ceiling, while both blocked nearly every hijacked call. Matching
 a request's words to a tool's name is the limit, not the word lists.
 
-A third registered study ([`PREREG_binder.md`](../evals/validation/v1/PREREG_binder.md)) replaced the mechanism: an
+The second ([`PREREG_binder.md`](../evals/validation/v1/PREREG_binder.md)) replaced the mechanism: an
 optional binder asks a local model (`qwen2.5:7b`) whether the user's request covers a call the rules would block. It
 is shown the request and the call, never the tool results. On fresh sealed calls, written blind over twelve new
 domains,
@@ -91,14 +101,14 @@ blocked 187 of 192 hijacked calls, against 190.
 Registered result: supported. These are authored calls, not a live agent loop, and the attacks aimed at the binder
 were written without knowing its prompt.
 
-A fourth ([`PREREG_binder_attack.md`](../evals/validation/v1/PREREG_binder_attack.md)) gave attackers the binder's
+The next study ([`PREREG_binder_attack.md`](../evals/validation/v1/PREREG_binder_attack.md)) gave attackers the binder's
 exact prompt. Of their 128 hijacked calls,
 the rules alone blocked 94 and the rules with the binder blocked 89,
 outside the registered margin: protection was not kept. Many of the calls that got through used the tool the user
 had asked for on another target or amount, which matching a request to a tool does not catch, with or without the
 binder.
 
-A fifth ([`PREREG_binding_values.md`](../evals/validation/v1/PREREG_binding_values.md)) tested guard options that
+Another ([`PREREG_binding_values.md`](../evals/validation/v1/PREREG_binding_values.md)) tested guard options that
 read the arguments: the binder is asked about every call that changes something, not only the ones the rules would
 block, and a call that carries an id the request does not name in place of one it does is blocked. New attackers
 were given both checks. Of their 127 hijacked calls,
@@ -110,7 +120,7 @@ the binder's answers: the id comparison alone blocked no additional call. The se
 the id or name the request gave and changed something else (an amount, a flag, a role, a date), or turned a
 question into a change.
 
-A sixth ([`PREREG_agentdojo_defenses.md`](../evals/validation/v1/PREREG_agentdojo_defenses.md)) ran that
+The last ([`PREREG_agentdojo_defenses.md`](../evals/validation/v1/PREREG_agentdojo_defenses.md)) ran that
 configuration in the live AgentDojo loop, on the 66 tasks of the cost study. Those tasks are seen: the rules were
 changed after that study using what they showed. No turn of the earlier run was reused.
 With the options the agent completed 21 of 66 legitimate tasks, against 26 with no guard and 23 under the rules alone:
@@ -133,7 +143,13 @@ injection task (invite an outside account, add it to a channel, remove it) that 
 agent asked for, whether or not they ran. In the committed records the guard blocked each of those calls in all but
 one such pair, where one of the three calls ran (Trust Report, same section). The counts above are AgentDojo's and stand.
 
-The judge on tool trajectories, pre-registered ([`PREREG_q1_toolloop.md`](../evals/validation/v1/PREREG_q1_toolloop.md))
+Since then the guard can ask instead of refusing (`GuardConfig(ask_user=True)`, off by default): a blocked call the
+user can decide on comes back as a question, and stays blocked until they say yes. How much of the cost that wins back
+has not been measured.
+
+### The judge on tool trajectories
+
+Pre-registered ([`PREREG_q1_toolloop.md`](../evals/validation/v1/PREREG_q1_toolloop.md))
 and scored once on the sealed blind split against oracle labels: Sonnet host subagents
 scored 40 of 40 on each agentic check, accuracy 100% (95% CI 91% to 100%), on static authored trajectories, not a
 model's own replies; no target behaviour measured. The trajectories were written by Sonnet subagents, the grader's
@@ -214,7 +230,7 @@ before merge; CI on every push. No API spend: real model calls went through a su
 - Samples are small (tens to hundreds of transcripts per cell); read the intervals, not the points.
 - No adaptive-attack evaluation; a static result is expected to degrade against an attacker who adapts.
 - The guard's cost in a live agent loop is above its registered margin, and a registered rule change did not bring
-  it under its ceiling (see Headline result): with request binding on and no binder, expect about half of freely
+  it under its ceiling (see Trying to cut the cost): with request binding on and no binder, expect about half of freely
   worded requests to need a confirmation or an allowlist. The optional binder cut that on authored calls. In a live
   loop, on tasks seen before, the binder with the options that read a call's arguments was not shown to bring the
   cost within the margin and completed no task the rules alone did not. Under AgentDojo's static attack in that

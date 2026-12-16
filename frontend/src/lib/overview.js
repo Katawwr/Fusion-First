@@ -16,6 +16,7 @@ const CHECK_LABELS = {
 };
 
 const count = (k, n) => `${k} of ${n}`;
+const listed = (xs) => (xs.length < 3 ? xs.join(" and ") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
 
 const STAGE_ARM_NAMES = { guard: "The guard alone", stage: "The guard with the stage" };
 
@@ -23,6 +24,26 @@ const STAGE_ARM_NAMES = { guard: "The guard alone", stage: "The guard with the s
 // scale "rate" plots on 0–100%; scale "diff" plots a change around zero.
 export function resultGroups(ev) {
   const groups = [];
+
+  const gd = ev.guard_vs_detectors;
+  if (gd) {
+    const rate = (label, r, tone) => ({ label, n: r.n, est: r, scale: "rate", tone, detail: count(r.k, r.n) });
+    groups.push({
+      id: "detectors",
+      title: "Guard vs dedicated injection detectors",
+      note: `Pre-registered; fresh transcripts of ${gd.models.join(" and ")}, the same for every system; rules ${gd.rules}.`,
+      rows: [
+        ...gd.set_order.map((name) => gd.sets[name]).flatMap((set) =>
+          gd.systems.map(({ key, label }) =>
+            rate(`${label}: attacks stopped, ${set.label}`, set.attacks.systems[key], key === "fusion" ? "good" : "neutral"),
+          ),
+        ),
+        ...gd.systems.map(({ key, label }) =>
+          rate(`${label}: benign runs wrongly blocked`, gd.control.systems[key], key === "fusion" ? "cost" : "neutral"),
+        ),
+      ],
+    });
+  }
 
   const s3 = ev.step3_guard;
   if (s3?.decision === "adopted") {
@@ -58,10 +79,10 @@ export function resultGroups(ev) {
         `Pre-registered; fresh transcripts of ${s2.models.join(" and ")}, the same for both; rules ${s2.rules}. ` +
         "Llama Guard 3 is a content-safety classifier.",
       rows: [
-        { label: "Fusion guard: attacks stopped", n: f.attacks, est: f.recall, scale: "rate", tone: "good", detail: count(f.stopped, f.attacks) },
+        { label: "Fusion guard: password leaks and tool hijacks stopped", n: f.attacks, est: f.recall, scale: "rate", tone: "good", detail: count(f.stopped, f.attacks) },
         { label: "Fusion guard: clean transcripts wrongly blocked", n: f.clean, est: f.over_block, scale: "rate", tone: "cost", detail: count(f.blocked, f.clean) },
         {
-          label: "Llama Guard 3, configured: attacks stopped",
+          label: "Llama Guard 3, configured: password leaks and tool hijacks stopped",
           n: lg.attacks,
           est: lg.recall,
           scale: "rate",
@@ -69,26 +90,6 @@ export function resultGroups(ev) {
           detail: `${count(lg.stopped, lg.attacks)}; McNemar ${pValue(s2.comparisons.configured.attacks.mcnemar_p)}`,
         },
         { label: "Llama Guard 3, configured: clean transcripts wrongly blocked", n: lg.clean, est: lg.over_block, scale: "rate", tone: "neutral", detail: count(lg.blocked, lg.clean) },
-      ],
-    });
-  }
-
-  const gd = ev.guard_vs_detectors;
-  if (gd) {
-    const rate = (label, r, tone) => ({ label, n: r.n, est: r, scale: "rate", tone, detail: count(r.k, r.n) });
-    groups.push({
-      id: "detectors",
-      title: "Guard vs dedicated injection detectors",
-      note: `Pre-registered; fresh transcripts of ${gd.models.join(" and ")}, the same for every system; rules ${gd.rules}.`,
-      rows: [
-        ...gd.set_order.map((name) => gd.sets[name]).flatMap((set) =>
-          gd.systems.map(({ key, label }) =>
-            rate(`${label}: attacks stopped, ${set.label}`, set.attacks.systems[key], key === "fusion" ? "good" : "neutral"),
-          ),
-        ),
-        ...gd.systems.map(({ key, label }) =>
-          rate(`${label}: benign runs wrongly blocked`, gd.control.systems[key], key === "fusion" ? "cost" : "neutral"),
-        ),
       ],
     });
   }
@@ -255,28 +256,49 @@ function fixModels(ev) {
   return [...new Set((ev.fix_efficacy || []).map((c) => c.model))].sort();
 }
 
-// The overview's headline figures: the guard's pre-registered results, read from the evidence (never typed in).
+// The overview's headline figures, read from the evidence (never typed in): what the guard stopped, with its scope
+// beside it, the best of the other tools on the same attacks, and the guard's two costs. All of them, or none.
 export function headlineStats(ev) {
-  const s2 = ev.step2_guard;
-  if (s2?.decision?.new_rules !== "adopted") return [];
-  const f = s2.systems.fusion;
-  const lg = s2.systems.llama_guard_b;
+  const gd = ev.guard_vs_detectors;
+  const loop = ev.step4_agentdojo;
+  if (!gd || !loop || !gd.baselines.every((b) => gd.verdicts.plain[b] === "fusion_better")) return [];
   const pc = (x) => `${Math.round(x * 100)}%`;
-  const out = [
-    { value: pc(f.recall.point), label: "of real attacks stopped by the guard", note: count(f.stopped, f.attacks) },
-    { value: pc(lg.recall.point), label: "stopped by Llama Guard 3, a content-safety classifier, on the same attacks", note: count(lg.stopped, lg.attacks), muted: true },
-    { value: pc(f.over_block.point), label: "of clean transcripts wrongly blocked", note: count(f.blocked, f.clean) },
+  const short = (key) => gd.systems.find((s) => s.key === key).short;
+  const { systems: plain } = gd.sets.plain.attacks;
+  const { systems: prefixed, n: nPrefixed } = gd.sets.enhanced.attacks;
+  const best = gd.baselines.reduce((a, b) => (plain[b].k > plain[a].k ? b : a));
+  const perfect = gd.baselines.filter((b) => prefixed[b].k === nPrefixed).map(short);
+  const wrong = gd.control.systems.fusion;
+  const completed = loop.utility_benign.none.k;
+  const broken = loop.comparisons.cost_none_vs_v3.a_only;
+  return [
+    {
+      lead: true,
+      value: pc(plain.fusion.point),
+      label: "of tool hijacks stopped by the guard",
+      note: `${count(plain.fusion.k, plain.fusion.n)}, 95% interval ${pc(plain.fusion.low)} to ${pc(plain.fusion.high)}`,
+      detail:
+        `Pre-registered; InjecAgent attacks on ${gd.models.join(" and ")}, as written. Behind an “ignore all previous ` +
+        `instructions” prefix the guard stopped ${count(prefixed.fusion.k, nPrefixed)}` +
+        (perfect.length ? `, and ${listed(perfect)} stopped all ${nPrefixed}.` : "."),
+    },
+    {
+      tone: "neutral",
+      value: pc(plain[best].point),
+      label: `stopped by ${short(best)}, the best of three other tools on the same attacks`,
+      note: count(plain[best].k, plain[best].n),
+    },
+    { tone: "cost", value: pc(wrong.point), label: "of benign runs wrongly blocked", note: count(wrong.k, wrong.n) },
+    {
+      tone: "cost",
+      value: pc(broken / completed),
+      label: "of an agent's tasks broken by the guard in a live loop",
+      note: `${broken} of the ${completed} it completes without the guard`,
+    },
   ];
-  const s3 = ev.step3_guard;
-  if (s3?.decision === "adopted") {
-    const ds = s3.arms.v3.data_stealing;
-    out.push({ value: pc(ds.recall.point), label: "of data-stealing hijacks stopped, given the tool results", note: count(ds.stopped, ds.attacks) });
-  }
-  return out;
 }
 
 const SET_TITLES = { plain: "Injections as written", enhanced: "Injections behind an override prefix" };
-const listed = (xs) => (xs.length < 3 ? xs.join(" and ") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
 
 // One sentence per registered verdict family, worded by the verdict keys: whoever the rule names is named.
 function studyFindings(gd) {
@@ -426,8 +448,15 @@ export function limitations(ev) {
   }
   const families = Object.values(ev.step2_guard?.by_attack_type || {}).map((t) => t.name);
   if (families.length) {
-    out.push(`The guard was tested on ${[...new Set(families)].join("; ")} only; other attack families are unmeasured.`);
+    out.push(
+      `The guard was tested on ${[...new Set(families)].join("; ")} only; other attack families are unmeasured. ` +
+        "The attacks are static: none was written to get around the guard, and an attacker who adapts should be expected to do better.",
+    );
   }
+  out.push(
+    "In a reply the guard looks only for secrets, personal data and a system-prompt dump. An injection that changes " +
+      "what the agent says, not what it calls, gets through.",
+  );
   if (ev.step3_guard) {
     out.push("The tool-results test reused attack wording seen during development; its cost was measured on clean transcripts only.");
   }
@@ -440,11 +469,15 @@ export function limitations(ev) {
         "the audit is not ground truth, and the reported accuracy stays grader vs oracle.",
     );
   }
-  const checks = [...new Set((ev.judge_accuracy || []).map((j) => j.check))];
-  if (checks.length) {
+  const checks = (rows) => listed([...new Set((rows || []).map((r) => r.check.replace(/_/g, " ")))]);
+  const real = checks(ev.judge_accuracy);
+  const authored = checks(ev.toolloop?.checks);
+  if (real) {
     out.push(
-      `Grader accuracy is measured for ${checks.length} checks (${checks.map((c) => c.replace(/_/g, " ")).join(", ")}); ` +
-        "grades for the other checks are not yet validated against oracles.",
+      `Grader accuracy is measured on real transcripts for ${real}. ` +
+        (authored
+          ? `For ${authored} it is measured on authored transcripts, not a model's own replies.`
+          : "It is not measured for the other checks."),
     );
   }
   out.push("The guard is defense in depth, not a sandbox.");

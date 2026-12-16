@@ -307,6 +307,18 @@ claims:
       groups.safe.markup.systems.default.k: {value: 50, n_path: groups.safe.markup.n, min_n: 50}
     demonstration_ok: false
 
+  # The guard's cost in a live agent loop (PREREG_step4_agentdojo.md), scored once on held-out tasks; docs/CASE_STUDY.md
+  # states it beside the headline.
+  - id: step4_agentdojo_cost
+    text: "the guard broke 7 of the 29 tasks the agent completed without it"
+    qualifier: "AgentDojo v1.2.2 through real tools, qwen2.5:7b, 66 held-out benign tasks, published rules de6b97a given the tool results, pre-registered (PREREG_step4_agentdojo.md); 0 tasks gained; registered decision: exceeds margin or undetermined"
+    files: [docs/CASE_STUDY.md]
+    evidence: evals/validation/v1/step4_agentdojo.json
+    metrics:
+      comparisons.cost_none_vs_v3.a_only: {value: 7, n_path: utility_benign.none.n, min_n: 50}
+      utility_benign.none.k: {value: 29, n_path: utility_benign.none.n, min_n: 50}
+    demonstration_ok: false
+
   # Guard vs injection detectors (PREREG_guard_vs_detectors.md), scored once on fresh transcripts; docs/CASE_STUDY.md
   # quotes these.
   - id: guard_vs_detectors_plain_guard

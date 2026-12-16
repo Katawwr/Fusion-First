@@ -78,12 +78,11 @@ function HeadlineStats({ stats }) {
     <figure className="headline-stats">
       <dl>
         {stats.map((s) => (
-          <div key={s.label} className={s.muted ? "headline-stat headline-stat--muted" : "headline-stat"}>
+          <div key={s.label} className={`headline-stat headline-stat--${s.lead ? "lead" : s.tone}`}>
             <dt>{s.label}</dt>
-            <dd>
-              <span className="headline-value">{s.value}</span>
-              <span className="headline-note">{s.note}</span>
-            </dd>
+            <dd className="headline-value">{s.value}</dd>
+            <dd className="headline-note">{s.note}</dd>
+            {s.detail && <dd className="headline-detail">{s.detail}</dd>}
           </div>
         ))}
       </dl>

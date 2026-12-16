@@ -38,6 +38,23 @@ def test_the_case_study_quotes_registered_claims_for_its_numbers():
 
 
 @pytest.mark.unit
+def test_the_headline_is_the_detector_comparison_with_its_cost_before_any_other_study():
+    """The lead (owner, 2026-12-16): tool hijacks stopped, where the other tools do as well, what it costs. Then the
+    earlier study, which covers password leaks too."""
+    from fusion_first.validate.claims import load_registry
+
+    claims = {c["id"]: c["text"] for c in load_registry().claims if CASE in (c.get("files") or [])}
+    headline = _text().split("## Headline result ")[1]
+    order = [headline.index(claims[c]) for c in (
+        "guard_vs_detectors_plain_guard", "guard_vs_detectors_plain_baselines", "guard_vs_detectors_enhanced_guard",
+        "guard_vs_detectors_control_guard", "step4_agentdojo_cost", "runtime_guardrail_step2_recall")]
+    assert order == sorted(order)
+    assert "more than the registered margin allows" in headline[:order[-1]]
+    lead = headline.split(" ### ")[0]
+    assert claims["step4_agentdojo_cost"] in lead and claims["runtime_guardrail_step2_recall"] not in lead
+
+
+@pytest.mark.unit
 def test_the_case_study_states_the_negative_result_the_method_and_the_workflow():
     from fusion_first.validate.prereg import detector_decision
 

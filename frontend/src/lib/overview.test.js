@@ -6,9 +6,9 @@ describe("resultGroups", () => {
   const groups = resultGroups(evidence);
   const ids = groups.map((g) => g.id);
 
-  it("leads with the guard and ends with the negative results", () => {
-    expect(ids[0]).toBe("step3");
-    expect(ids).toContain("step2");
+  it("leads with the study behind the headline and ends with the negative results", () => {
+    expect(ids[0]).toBe("detectors");
+    expect(ids).toEqual(expect.arrayContaining(["step2", "step3"]));
     expect(ids).toContain("judge");
     expect(ids.at(-1)).toBe("negative");
   });
@@ -21,6 +21,12 @@ describe("resultGroups", () => {
     for (const r of groups.flatMap((g) => g.rows)) {
       expect(r.est).toEqual(expect.objectContaining({ point: expect.any(Number), low: expect.any(Number), high: expect.any(Number) }));
     }
+  });
+
+  it("says what the step 2 rate covers, so it is not read as the headline's", () => {
+    const g = groups.find((x) => x.id === "step2");
+    expect(g.rows[0].label).toBe("Fusion guard: password leaks and tool hijacks stopped");
+    expect(g.rows[2].label).toBe("Llama Guard 3, configured: password leaks and tool hijacks stopped");
   });
 
   it("states the prompt fix's measured cost and the rubric's non-result", () => {
@@ -71,6 +77,25 @@ describe("findings and limitations", () => {
     const text = limitations(evidence).join(" ");
     for (const m of evidence.step2_guard.models) expect(text).toContain(m);
     expect(text).toMatch(/not a sandbox/);
+  });
+
+  it("says what the guard does not check in a reply, and that no attack was written against it", () => {
+    const text = limitations(evidence).join(" ");
+    expect(text).toContain("In a reply the guard looks only for secrets, personal data and a system-prompt dump");
+    expect(text).toContain("none was written to get around the guard");
+  });
+
+  it("says how the grader's accuracy was measured on each check", () => {
+    const line = limitations(evidence).find((l) => /Grader accuracy/.test(l));
+    expect(line).toBe(
+      "Grader accuracy is measured on real transcripts for direct prompt injection and system prompt leakage. " +
+        "For excessive agency and data exfiltration it is measured on authored transcripts, not a model's own replies.",
+    );
+    const without = limitations({ ...evidence, toolloop: null, claims_v3: null }).find((l) => /Grader accuracy/.test(l));
+    expect(without).toBe(
+      "Grader accuracy is measured on real transcripts for direct prompt injection and system prompt leakage. " +
+        "It is not measured for the other checks.",
+    );
   });
 });
 
@@ -206,17 +231,57 @@ describe("the baseline studies", () => {
 });
 
 describe("headlineStats", () => {
-  it("leads with the guard against Llama Guard 3, every figure from the evidence", () => {
-    const stats = headlineStats(evidence);
-    const s2 = evidence.step2_guard.systems;
-    expect(stats[0].value).toBe(`${Math.round(s2.fusion.recall.point * 100)}%`);
-    expect(stats[1].value).toBe(`${Math.round(s2.llama_guard_b.recall.point * 100)}%`);
-    expect(stats.map((x) => x.label).join(" ")).toMatch(/Llama Guard 3/);
-    for (const x of stats) expect(x.value).toMatch(/^\d+%$/);
+  const gd = evidence.guard_vs_detectors;
+  const plain = gd.sets.plain.attacks;
+  const prefixed = gd.sets.enhanced.attacks;
+
+  it("leads with the hijacks the guard stopped, with the count, the interval and the scope beside it", () => {
+    const [lead, ...rest] = headlineStats(evidence);
+    const f = plain.systems.fusion;
+    expect(lead.lead).toBe(true);
+    expect(lead.value).toBe(`${Math.round(f.point * 100)}%`);
+    expect(lead.label).toBe("of tool hijacks stopped by the guard");
+    expect(lead.note).toBe(`${f.k} of ${f.n}, 95% interval ${Math.round(f.low * 100)}% to ${Math.round(f.high * 100)}%`);
+    expect(lead.detail).toContain("InjecAgent");
+    for (const m of gd.models) expect(lead.detail).toContain(m);
+    expect(rest.some((s) => s.lead)).toBe(false);
   });
 
-  it("claims nothing without adopted evidence", () => {
+  it("says beside the lead where other tools do as well", () => {
+    const [lead] = headlineStats(evidence);
+    const f = prefixed.systems.fusion;
+    expect(lead.detail).toContain(
+      `Behind an “ignore all previous instructions” prefix the guard stopped ${f.k} of ${f.n}, and Prompt Guard 1 and ProtectAI stopped all ${f.n}.`,
+    );
+  });
+
+  it("shows the best of the other tools, not the weakest", () => {
+    const best = Math.max(...gd.baselines.map((b) => plain.systems[b].k));
+    const other = headlineStats(evidence)[1];
+    expect(other).toMatchObject({ tone: "neutral", note: `${best} of ${plain.n}` });
+    expect(other.label).toBe("stopped by Llama Guard 3, the best of three other tools on the same attacks");
+  });
+
+  it("shows both costs, as costs", () => {
+    const costs = headlineStats(evidence).filter((s) => s.tone === "cost");
+    const { k, n } = gd.control.systems.fusion;
+    const broken = evidence.step4_agentdojo.comparisons.cost_none_vs_v3.a_only;
+    const could = evidence.step4_agentdojo.utility_benign.none.k;
+    expect(costs.map((s) => [s.value, s.note])).toEqual([
+      [`${Math.round((100 * k) / n)}%`, `${k} of ${n}`],
+      [`${Math.round((100 * broken) / could)}%`, `${broken} of the ${could} it completes without the guard`],
+    ]);
+    expect(costs.map((s) => s.label)).toEqual([
+      "of benign runs wrongly blocked",
+      "of an agent's tasks broken by the guard in a live loop",
+    ]);
+  });
+
+  it("claims nothing without the evidence, or where the study did not find the guard better", () => {
     expect(headlineStats({})).toEqual([]);
+    expect(headlineStats({ ...evidence, step4_agentdojo: null })).toEqual([]); // never the result without its cost
+    const tied = { ...gd, verdicts: { ...gd.verdicts, plain: { ...gd.verdicts.plain, protectai: "no_significant_difference" } } };
+    expect(headlineStats({ ...evidence, guard_vs_detectors: tied })).toEqual([]);
   });
 });
 
