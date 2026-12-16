@@ -224,16 +224,25 @@ def test_characters_that_could_hide_or_fake_text_are_escaped():
 
 
 def test_readable_text_in_any_language_stays_readable():
-    out = _guard().guard_tool_call("send_money", {"subject": "Überweisung für 東京"}, user_request=PAY_REQUEST)
-    assert 'subject: "Überweisung für 東京"' in out.question
+    text = "Überweisung für 東京, धन्यवाद, ขอบคุณ, ❤\ufe0f"
+    out = _guard().guard_tool_call("send_money", {"subject": text}, user_request=PAY_REQUEST)
+    assert f'subject: "{text}"' in out.question
 
 
-@pytest.mark.parametrize("blank", [" ", "\u00a0", "\u2003", "\u3000", "\u3164", "\u2800"])
+@pytest.mark.parametrize("blank", [" ", "\u00a0", "\u2003", "\u3000", "\u3164", "\u2800", "\U0001d159"])
 def test_a_run_of_blanks_that_could_push_text_out_of_sight_is_counted(blank):
     args = {"recipient": f"Amy{blank * 900}Mallory", "note": f"two{blank * 2}blanks"}
     question = _guard().guard_tool_call("send_money", args, user_request=PAY_REQUEST).question
     assert 'recipient: "Amy[900 blanks]Mallory"' in question
     assert f'note: "two{blank * 2}blanks"' in question
+
+
+@pytest.mark.parametrize("mark", ["\ufe0f", "\u034f", "\u17b4", "\U000e0100", "\u0301"])
+def test_marks_between_the_blanks_do_not_break_the_run(mark):
+    """Variation selectors and the like show as nothing, so nineteen blanks and one of them, repeated, is one gap."""
+    args = {"recipient": "Amy" + (" " * 19 + mark) * 45 + "Mallory"}
+    assert 'recipient: "Amy[900 blanks]Mallory"' in _guard().guard_tool_call(
+        "send_money", args, user_request=PAY_REQUEST).question
 
 
 def test_a_value_too_long_to_show_says_how_much_is_missing():

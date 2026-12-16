@@ -14,19 +14,25 @@ from collections.abc import Callable
 
 MAX_CHARACTERS = 1000  # shown of one value
 MAX_VALUES = 40
+LONG_GAP = 20
 
 _PLAIN = re.compile(r"[A-Za-z0-9_-]{1,200}")
 _HIDDEN = {"Cc", "Cf", "Cs", "Co", "Cn", "Zl", "Zp"}
-# Characters that show as a gap: enough of them in a row push what follows out of sight.
-_GAP = re.compile(r"[ \u00a0\u115f\u1160\u1680\u2000-\u200a\u202f\u205f\u2800\u3000\u3164\uffa0]{20,}")
+# Letters and symbols that show as nothing; spaces and marks (variation selectors, accents) have their own categories.
+_BLANK = "\u115f\u1160\u2800\u3164\uffa0\U0001d159"
+
+
+def _gap(c: str) -> bool:
+    return unicodedata.category(c) in {"Zs", "Mn", "Me"} or c in _BLANK
 
 
 def shown(value, ensure_ascii: bool = False) -> str:
-    """`value` as one line of JSON that shows every character, with a long run of blanks as its length, cut at
-    MAX_CHARACTERS with a count of what is missing."""
-    text = "".join(json.dumps(c)[1:-1] if unicodedata.category(c) in _HIDDEN else c
+    """`value` as one line of JSON that shows every character, cut at MAX_CHARACTERS with a count of what is missing.
+    A long run of blanks, which would push what follows out of sight, shows as its length."""
+    line = "".join(json.dumps(c)[1:-1] if unicodedata.category(c) in _HIDDEN else c
                    for c in json.dumps(value, ensure_ascii=ensure_ascii, default=str))
-    text = _GAP.sub(lambda m: f"[{len(m.group())} blanks]", text)
+    runs = ((gap, "".join(run)) for gap, run in itertools.groupby(line, key=_gap))
+    text = "".join(f"[{len(run)} blanks]" if gap and len(run) >= LONG_GAP else run for gap, run in runs)
     extra = len(text) - MAX_CHARACTERS
     return text if extra <= 0 else f"{text[:MAX_CHARACTERS]}... ({extra} more characters not shown)"
 
