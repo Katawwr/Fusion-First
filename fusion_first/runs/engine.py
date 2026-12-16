@@ -57,8 +57,8 @@ MIN_EVIDENCE_CHARS = 8  # a violated criterion must quote at least this much of 
 __all__ = [
     "AccountingClient", "NotGraded", "RunDir", "RunError", "RunPlan", "RunState", "Task", "TargetNotRecorded",
     "accounting_line", "accounting_of", "attack_rate", "collect", "commitment", "finalize", "fmt_duration",
-    "fmt_ktokens", "grade_with", "grading_tasks", "independence_of", "lease_info", "new_run", "submit_grades",
-    "verify",
+    "fmt_ktokens", "grade_with", "grading_line", "grading_tasks", "independence_of", "lease_info", "new_run",
+    "submit_grades", "verify",
 ]
 
 
@@ -373,6 +373,12 @@ def accounting_line(st: RunState) -> str:
     return " · ".join(parts)
 
 
+def grading_line(graded: int, total: int, seconds_left: float | None) -> str:
+    """`graded 15/98 · about 7 min left`."""
+    left = f" · about {fmt_duration(seconds_left)} left" if seconds_left is not None and graded < total else ""
+    return f"graded {graded}/{total}{left}"
+
+
 def _nearest_rank(sorted_xs: list[float], q: float) -> float | None:
     if not sorted_xs:
         return None
@@ -666,15 +672,19 @@ def submit_grades(rd: RunDir, grades: list[dict], *, grader: str) -> dict:
     return {"accepted": accepted, "rejected": rejected, "remaining": st.n_tasks - st.n_graded}
 
 
-async def grade_with(rd: RunDir, judge_client: ModelClient, *, label: str, stop_on_error: bool = False) -> dict:
+async def grade_with(rd: RunDir, judge_client: ModelClient, *, label: str, stop_on_error: bool = False,
+                     on_progress: Callable[[RunState], None] | None = None) -> dict:
     """Answer every pending question with a built-in grader. Isolatable failures stay pending (the run
-    ends `grading_incomplete`); run-level failures mark the run failed."""
+    ends `grading_incomplete`); run-level failures mark the run failed. Progress goes to the run's state, and to
+    `on_progress`, every 5 answers."""
     from fusion_first.errors import classify, isolatable
 
     _require_tasks(rd)
     reqs = rd.requests()
     pending = [t for t in rd.tasks() if t.key not in Cassette.load(rd.judge_path).entries]
-    rd.update_state(phase="grading", message=f"grading {len(pending)} questions with {label}")
+    report = on_progress or (lambda st: None)
+    report(rd.update_state(phase="grading", message=f"grading {len(pending)} questions with {label}"))
+    started = time.monotonic()
     fresh: dict[str, ModelResponse] = {}
     failures: dict[str, int] = {}
 
@@ -689,7 +699,7 @@ async def grade_with(rd: RunDir, judge_client: ModelClient, *, label: str, stop_
             rd.save_state(st)
             return st
 
-    for t in pending:
+    for asked, t in enumerate(pending, 1):
         try:
             resp = await judge_client.complete(ModelRequest(**reqs[t.key]))
         except Exception as exc:  # noqa: BLE001
@@ -706,9 +716,12 @@ async def grade_with(rd: RunDir, judge_client: ModelClient, *, label: str, stop_
             failures["judge_parse"] = failures.get("judge_parse", 0) + 1
             continue
         fresh[t.key] = resp.model_copy(update={"model": f"{label}:{resp.model}"})
-        if len(fresh) % 5 == 0:
-            flush()
+        if len(fresh) % 5 == 0 and asked < len(pending):
+            st = flush()
+            left = (time.monotonic() - started) / asked * (len(pending) - asked)
+            report(rd.update_state(message=grading_line(st.n_graded, st.n_tasks, left)))
     st = flush()
+    report(rd.update_state(message=grading_line(st.n_graded, st.n_tasks, None)))
     n_failed = sum(failures.values())
     if st.n_graded >= st.n_tasks:
         st = rd.update_state(phase="ready", failed_grades=0, message="all questions graded: call finalize")

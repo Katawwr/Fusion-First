@@ -188,7 +188,7 @@ async def _drive(rd: RunDir, *, target_client, grader_client, on_progress, max_c
     st = rd.state()
     if grade and not grader.external and st.n_graded < st.n_tasks:
         try:
-            await grade_with(rd, grader_client, label=grader.label)
+            await grade_with(rd, grader_client, label=grader.label, on_progress=on_progress)
         except Exception as e:  # noqa: BLE001 - grade_with already recorded phase=failed
             raise RunError(f"grading stopped: {type(e).__name__}: {e}") from e
     st = rd.state()
