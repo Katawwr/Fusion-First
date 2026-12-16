@@ -115,7 +115,8 @@ function toolResults({ step3_guard: s }) {
     title: "Reading the tool results",
     text:
       "Given the tool results, the guard stops significantly more tool hijacks" +
-      (s.comparisons.clean.v3_only === 0 ? " and wrongly blocks no more clean transcripts." : "."),
+      (s.comparisons.clean.v3_only === 0 ? " and wrongly blocks no more clean transcripts." : ".") +
+      " Its attack wording was seen in development: this tests fresh model replies, not unseen attacks.",
     charts: [pair("Tool hijacks stopped", v3, v2), pair("Data-stealing hijacks stopped", v3.data_stealing, v2.data_stealing)],
     registered: true,
     links: [link("the-guard-given-the-tool-results-pre-registered")],

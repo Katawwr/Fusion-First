@@ -97,6 +97,11 @@ describe("where the studies go", () => {
 });
 
 describe("the guard's studies", () => {
+  it("keeps the tool-results test's registered limit: its attack wording was seen in development", () => {
+    expect(all.tool_results.text).toMatch(/attack wording was seen in development: .*fresh model replies, not unseen attacks\.$/);
+    expect(all.tool_results.text.length).toBeLessThan(260);
+  });
+
   it("compares the guard with Llama Guard 3 on the same transcripts, and says what that tool is for", () => {
     const { fusion, llama_guard_b: lg } = evidence.step2_guard.systems;
     const [stopped, blocked] = all.llama_guard.charts;
