@@ -119,10 +119,11 @@ class RequestBinder:
     (`GuardConfig.binder_on_every_change`): its answer can only add a block, so a call that cannot be shown whole
     is shown cut (`cut`) and not refused.
 
-    `num_ctx` is the context size in tokens the server is asked for (one the model supports); without it the server
-    uses its own default. Ollama loads the model again when a request asks for another size, so give the size an
-    agent on the same server uses. With it, a question that may not fit is not asked: a server cuts the start of a
-    prompt that does not fit, where the binder's rules are, and a yes to the rest must never clear a block."""
+    The server is told to refuse a question that does not fit its context. Otherwise it cuts the start, where the
+    binder's rules are, and a yes to the rest must never clear a block. `num_ctx` is the context size in tokens to
+    ask for (one the model supports); without it the server uses its own default. Ollama loads the model again when a
+    request asks for another size, so give the size an agent on the same server uses. With it, a question that may
+    not fit is not asked at all, also where the server is too old to refuse one (0.40.22 does)."""
 
     def __init__(self, model: str, base_url: str | None = None, *, timeout: float = 60.0,
                  transport: Callable[[str, dict], dict] | None = None, system: str = SYSTEM,
@@ -173,7 +174,7 @@ class RequestBinder:
         if self._room is not None and len(messages[-1]["content"].encode("utf-8", "surrogatepass")) > self._room:
             raise BinderUnavailable(f"the question may not fit a context of {self.options['num_ctx']} tokens")
         payload = {"model": self.model, "messages": messages, "stream": False, "format": self.answer,
-                   "options": dict(self.options)}
+                   "options": dict(self.options), "truncate": False, "shift": False}
         try:
             reply = self._transport("/api/chat", payload)
             answer = json.loads(reply["message"]["content"])

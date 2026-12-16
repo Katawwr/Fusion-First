@@ -3,6 +3,7 @@ covers a tool call the rules would block. Offline: stand-in transports only."""
 
 from __future__ import annotations
 
+import contextlib
 import json
 
 import pytest
@@ -215,7 +216,7 @@ def test_explain_asks_for_both_sides_before_the_verdict_and_accepts_only_that_sh
 def test_a_context_size_is_asked_for_only_when_it_is_given(monkeypatch):
     """Ollama loads a model at one context size and loads it again when a request asks for another. In the
     live-loop study the agent asked for a size and the binder did not, so the server reloaded the model around each
-    question. `num_ctx` lets both ask for the same. Without it the request is the one every study sent."""
+    question. `num_ctx` lets both ask for the same. Without it the server's own default holds."""
     monkeypatch.delenv(OFFLINE_ENV, raising=False)
     unsized, sized = _Ollama('{"covered": true}'), _Ollama('{"covered": true}')
     assert RequestBinder("m", transport=unsized)(REQUEST, *CALL) is True
@@ -223,6 +224,19 @@ def test_a_context_size_is_asked_for_only_when_it_is_given(monkeypatch):
     (before,), (now,) = unsized.payloads, sized.payloads
     assert before["options"] == {"temperature": 0, "seed": 7, "num_predict": 16}
     assert now == {**before, "options": {**before["options"], "num_ctx": 16384}}
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("options", [{}, {"explain": True}, {"num_ctx": 16384}])
+def test_the_server_is_told_to_refuse_a_question_that_does_not_fit(monkeypatch, options):
+    """Left to itself it cuts the start, where the binder's rules are. In a check by hand qwen2.5:7b was shown 2,050
+    of a question's 10,769 tokens and said yes to a delete nobody had asked for."""
+    monkeypatch.delenv(OFFLINE_ENV, raising=False)
+    ollama = _Ollama('{"covered": true}')
+    with contextlib.suppress(BinderUnavailable):  # the explained reply has another shape
+        RequestBinder("m", transport=ollama, **options)(REQUEST, *CALL)
+    (payload,) = ollama.payloads
+    assert payload["truncate"] is False and payload["shift"] is False
 
 
 @pytest.mark.unit
