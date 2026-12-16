@@ -122,7 +122,7 @@ curl -s -o /dev/null -w "%{http_code}\n" -X POST -H "Content-Type: application/j
 ```
 
 ```text
-{"status":"ok","mode":"demo","version":"0.1.13"}
+{"status":"ok","mode":"demo","version":"0.1.14"}
 400
 403
 ```
@@ -313,7 +313,8 @@ per-criterion prompt built from the base question text. A committed run replays 
 `plan.json`.
 
 **Accounting.** While collecting, `fusion run status` prints
-`target answered <done>/<total> · <in> tokens in, <out> out · <time> per attack · about <time> left`.
+`target answered <done>/<total> · <in> tokens in, <out> out · <time> per attack · about <time> left`. While a built-in
+grader grades, `fusion run start` and `fusion run status` print `graded <done>/<total> · about <time> left`.
 `result.json` carries an `accounting` block (target calls, input and output tokens, latency total/p50/p95,
 responses with tool calls) computed from the target recording; `fusion run verify` recomputes it and fails on a
 mismatch.

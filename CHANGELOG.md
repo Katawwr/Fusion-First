@@ -3,6 +3,28 @@
 All notable changes to `fusion-safety`. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.1.14] - 2026-12-16
+
+### Added
+
+- `GuardConfig(ask_user=True)`, off by default: the guard asks instead of only refusing. A tool call blocked because the
+  user's request does not cover it, or because it goes to a destination that is not allowlisted, comes back with
+  `outcome.question`: the tool, every argument and why it was stopped, as plain text, with hidden characters escaped and
+  the values that only the tool results hold marked. The call stays blocked until you run it on the user's yes, so
+  code that only reads `outcome.blocked` is as safe as before. There is no question for a call that carries a secret or
+  the system prompt, sends personal data out, is a read or an outside send that the tool results ask for, or is too big
+  to show whole. `check_tool_call` takes `ask_user` too, over MCP as well. How many blocked tasks it wins back has not
+  been measured. With the option off, no decision changes.
+- Grading with a built-in grader reports its progress (`graded 15/98 · about 7 min left`), in `fusion run start` and in
+  `fusion run status`. It printed nothing until the last answer, which can take minutes.
+
+### Changed
+
+- The overview page leads with the registered comparison with injection detectors, with its scope, where the other tools
+  do as well, and the guard's two costs beside it. The password-leak and tool-hijack result it led with is in the results
+  table, under its own name. Its limitations now say that the guard does not check what else a reply says, that no attack
+  was written to get around the guard, and how the grader's accuracy was measured on each check.
+
 ## [0.1.13] - 2026-12-16
 
 ### Added
