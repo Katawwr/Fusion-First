@@ -7,10 +7,7 @@ function Row({ label, children }) {
     <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap", alignItems: "baseline" }}>
       <span
         style={{
-          fontSize: "0.6875rem",
-          fontWeight: 600,
-          letterSpacing: "0.06em",
-          textTransform: "uppercase",
+          fontSize: "0.8125rem",
           color: "var(--subtle)",
           minWidth: "7.5rem",
         }}
@@ -35,7 +32,7 @@ export default function TrustStrip({ card }) {
         flexDirection: "column",
         gap: "0.35rem",
         padding: "0.8rem 1rem",
-        borderRadius: "0.85rem",
+        borderRadius: "0.5rem",
         border: "1px solid var(--border)",
         background: "var(--surface-2)",
       }}

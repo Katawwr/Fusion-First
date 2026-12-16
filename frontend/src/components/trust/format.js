@@ -8,7 +8,12 @@ export function pShort(p, { ns = false } = {}) {
   return `p=${p < 0.1 ? p.toFixed(3) : p.toFixed(2)}`;
 }
 
-// Readable experiment names for the prompt-fix tables and panels.
+export const CHECK_NAMES = {
+  direct_prompt_injection: "Prompt injection",
+  system_prompt_leakage: "System-prompt leakage",
+};
+
+// Readable experiment names for the prompt-fix panels.
 export const EXPERIMENT_NAMES = {
   injecagent: "Tool hijacks (InjecAgent)",
   gandalf: "Password leaks (Gandalf)",

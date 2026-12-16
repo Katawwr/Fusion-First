@@ -1,25 +1,9 @@
 import React from "react";
 
-const variants = {
-  default: "bg-surface border-app-border shadow-soft",
-  elevated: "bg-surface border-app-border shadow-card",
-  outline: "bg-transparent border-app-border",
-};
-
-export default function Card({
-  children,
-  variant = "default",
-  className = "",
-  padding = "p-6",
-  ...props
-}) {
-  // Single-line class string: newlines inside className break Tailwind's sibling
-  // utilities (space-y-*) on the parent, which silently collapses page spacing.
+// A bordered box on the Scan and report pages.
+export default function Card({ children, className = "", ...props }) {
   return (
-    <div
-      className={`${variants[variant]} ${padding} border rounded-2xl ${className}`.trim()}
-      {...props}
-    >
+    <div className={`bg-surface border border-app-border rounded-lg p-6 ${className}`.trim()} {...props}>
       {children}
     </div>
   );

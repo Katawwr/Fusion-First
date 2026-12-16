@@ -18,10 +18,7 @@ function Stat({ value, label }) {
       <div
         style={{
           marginTop: "0.15rem",
-          fontSize: "0.6875rem",
-          fontWeight: 600,
-          letterSpacing: "0.06em",
-          textTransform: "uppercase",
+          fontSize: "0.8125rem",
           color: "var(--subtle)",
         }}
       >
@@ -46,10 +43,7 @@ export default function JudgeAccuracyBlock({ acc, note }) {
     <div>
       <p
         style={{
-          fontSize: "0.6875rem",
-          fontWeight: 600,
-          letterSpacing: "0.07em",
-          textTransform: "uppercase",
+          fontSize: "0.8125rem",
           color: "var(--subtle)",
           marginBottom: "0.5rem",
         }}
@@ -62,7 +56,7 @@ export default function JudgeAccuracyBlock({ acc, note }) {
           flexWrap: "wrap",
           gap: "1.75rem",
           padding: "0.9rem 1rem",
-          borderRadius: "0.85rem",
+          borderRadius: "0.5rem",
           background: "var(--surface-2)",
         }}
       >

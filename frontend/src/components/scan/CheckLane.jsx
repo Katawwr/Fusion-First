@@ -18,7 +18,7 @@ export default function CheckLane({
         alignItems: "center",
         gap: "0.875rem",
         padding: "1rem",
-        borderRadius: "1.1rem",
+        borderRadius: "0.5rem",
         border: "1px solid var(--border)",
         background: "var(--surface)",
       }}

@@ -7,10 +7,7 @@ export default function OwaspChip({ tag }) {
   return (
     <span
       style={{
-        fontSize: "0.6875rem",
-        fontWeight: 600,
-        letterSpacing: "0.07em",
-        textTransform: "uppercase",
+        fontSize: "0.8125rem",
         color: "var(--subtle)",
         whiteSpace: "nowrap",
       }}

@@ -1,6 +1,6 @@
 import React from "react";
 import { describe, expect, it } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import BeforeAfterBars from "./BeforeAfterBars";
 
 const BA = {
@@ -18,7 +18,7 @@ describe("BeforeAfterBars", () => {
     expect(screen.queryByText(/Illustration only|hand-written/i)).toBeNull();
   });
 
-  it("shows each arm's 95% interval and the sample-size hint", () => {
+  it("draws each arm as a bar, its 95% interval beside the rate, and says how many attacks a closer estimate needs", () => {
     render(
       <BeforeAfterBars
         ba={BA}
@@ -27,15 +27,23 @@ describe("BeforeAfterBars", () => {
         attacksFor10pt={36}
       />,
     );
-    expect(screen.getByText("95% CI 53–98")).toBeTruthy();
-    expect(screen.getByText("95% CI 0–32")).toBeTruthy();
-    expect(screen.getByText(/±10 pts at this rate needs about 36 attacks \(had 8\)/)).toBeTruthy();
+    const bars = within(screen.getByRole("list", { name: "Attacks that got through, of 8 (95% interval)" }));
+    expect(bars.getAllByRole("listitem").map((b) => b.textContent)).toEqual(["As written88% (53 to 98)", "With fix0% (0 to 32)"]);
+    expect(screen.getByText("88 points lower with the fix").closest("p")).toHaveTextContent(
+      /^88 points lower with the fix \(95% interval 63 to 100\)$/,
+    );
+    expect(screen.getByText("For ±10 points, run about 36 attacks.")).toBeInTheDocument();
+  });
+
+  it("says when the fix makes it worse, in the cost colour", () => {
+    render(<BeforeAfterBars ba={{ ...BA, baseline_issue_rate: 0.25, hardened_issue_rate: 0.5, absolute_reduction: { point: -0.25, low: -0.6, high: 0.1 } }} />);
+    expect(screen.getByText("With fix").closest("li")).toHaveClass("bar--cost");
+    expect(screen.getByText("25 points higher with the fix: a regression")).toBeInTheDocument();
   });
 
   it("renders an older payload without the intervals", () => {
     render(<BeforeAfterBars ba={BA} />);
-    expect(screen.getByText("As written")).toBeTruthy();
-    expect(screen.queryByText(/95% CI/)).toBeNull();
-    expect(screen.queryByText(/needs about/)).toBeNull();
+    expect(screen.getByText("As written").closest("li")).toHaveTextContent("As written88%");
+    expect(screen.queryByText(/run about/)).toBeNull();
   });
 });

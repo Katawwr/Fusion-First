@@ -3,6 +3,21 @@
 All notable changes to `fusion-safety`. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+
+- The web app is shorter and uses the width of the window, with one frame and one look on every page. The overview shows
+  four results as charts in place of a results table. The Trust page gives each study one result, its charts and a link
+  to the full study; the tables, the tests behind each verdict and the study limits are in the Trust Report. A command
+  too long for its box wraps between words instead of running out of sight.
+
+### Fixed
+
+- The report card and the downloaded HTML report gave the fix's effect as a percentage where it is a difference in
+  percentage points: "72% lower" for an issue rate that fell by 72 points. Both now say points.
+- The label of a point on the Trust page's trade-off chart ran off the edge on narrow phones.
+
 ## [0.1.14] - 2026-12-16
 
 ### Added

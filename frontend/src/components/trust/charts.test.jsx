@@ -1,22 +1,24 @@
 import React from "react";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import evidence from "../../content/evidence.json";
-import { DiscordantPairs, FixChanges, GraderVsBaselines, GuardTradeoff, StoppedBars } from "./charts";
+import { DiscordantPairs, FixChanges, GraderVsBaselines, GuardTradeoff } from "./charts";
 import { pShort } from "./format";
 
 const img = () => screen.getByRole("img");
 const num = (el, a) => Number(el.getAttribute(a));
-// The charts' own label-width estimate (12px sans).
+// The charts' own label-width estimate (13px sans).
 const textBox = (t) => {
   const x = num(t, "x");
   const y = num(t, "y");
-  const w = t.textContent.length * 12 * 0.56;
+  const w = t.textContent.length * 13 * 0.56;
   return { x0: x, x1: x + w, y0: y - 10, y1: y + 2 };
 };
 const hit = (a, b) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
 
 describe("Trust charts", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
   it("formats p-values for scanning", () => {
     expect(pShort(1.3e-14)).toBe("p<0.001");
     expect(pShort(0.0078125)).toBe("p=0.008");
@@ -29,20 +31,17 @@ describe("Trust charts", () => {
 
   it("GuardTradeoff plots every system from step 2 with its whiskers and a summary", () => {
     const s = evidence.step2_guard;
-    const { container } = render(<GuardTradeoff n={2} systems={s.systems} models={s.models} />);
+    const { container } = render(<GuardTradeoff systems={s.systems} />);
     const label = img().getAttribute("aria-label");
     for (const sys of Object.values(s.systems)) expect(label).toContain(sys.label);
     // two whiskers per system
     expect(container.querySelectorAll("g.whisker line").length).toBe(2 * Object.keys(s.systems).length);
     expect(screen.getByText("ideal")).toBeInTheDocument();
-    const cap = container.querySelector("figcaption").textContent;
-    expect(cap.startsWith("Figure 2. ")).toBe(true);
-    expect(cap).toMatch(/Purple: Fusion/);
   });
 
   it("GuardTradeoff places point labels clear of every whisker and of each other", () => {
     const s = evidence.step2_guard;
-    const { container } = render(<GuardTradeoff systems={s.systems} models={s.models} />);
+    const { container } = render(<GuardTradeoff systems={s.systems} />);
     const whiskers = [...container.querySelectorAll("g.whisker line")].map((l) => ({
       x0: Math.min(num(l, "x1"), num(l, "x2")) - 1,
       x1: Math.max(num(l, "x1"), num(l, "x2")) + 1,
@@ -61,33 +60,34 @@ describe("Trust charts", () => {
     expect(ticks).not.toContain("20%");
   });
 
-  it("StoppedBars shows stopped of attacks per attack type, labels beside the bars", () => {
-    const types = Object.values(evidence.step2_guard.by_attack_type);
-    render(<StoppedBars label="By type" rows={types.map((t) => ({ label: t.name, stopped: t.stopped, attacks: t.attacks }))} />);
-    for (const t of types) {
-      expect(screen.getByText(`${t.stopped} of ${t.attacks}`, { selector: "text" })).toBeInTheDocument();
-      expect(img().getAttribute("aria-label")).toContain(t.name);
+  it("GuardTradeoff keeps every label inside the chart on the narrowest phones", () => {
+    for (const width of [288, 328, 358]) {
+      vi.stubGlobal("ResizeObserver", class {
+        constructor(report) {
+          this.report = report;
+        }
+        observe() {
+          this.report([{ contentRect: { width } }]);
+        }
+        disconnect() {}
+      });
+      const { container, unmount } = render(<GuardTradeoff systems={evidence.step2_guard.systems} />);
+      expect(num(container.querySelector("svg"), "width")).toBe(width);
+      const labels = [...container.querySelectorAll("text:not(.num)")].filter((t) => /Guard 3|Fusion/.test(t.textContent)).map(textBox);
+      expect(labels).toHaveLength(5);
+      labels.forEach((b, i) => {
+        expect(b.x0).toBeGreaterThanOrEqual(0);
+        expect(b.x1).toBeLessThanOrEqual(width);
+        labels.slice(i + 1).forEach((o) => expect(hit(b, o)).toBe(false));
+      });
+      unmount();
     }
-  });
-
-  it("StoppedBars hides empty rows and a heading left with nothing under it", () => {
-    render(
-      <StoppedBars
-        label="Arms"
-        note="One clear note."
-        rows={[{ heading: "All attacks" }, { label: "With", stopped: 5, attacks: 5 }, { heading: "Empty" }, { label: "None", stopped: 0, attacks: 0 }]}
-      />,
-    );
-    expect(screen.queryByText("Empty")).toBeNull();
-    expect(screen.queryByText("None")).toBeNull();
-    expect(screen.getByText("One clear note.")).toBeInTheDocument();
   });
 
   it("DiscordantPairs draws both sides of each paired comparison, p as p<0.001 or n.s.", () => {
     const c = evidence.step2_guard.comparisons;
     render(
       <DiscordantPairs
-        label="Discordant"
         leftLabel="other only"
         rightLabel="Fusion only"
         groups={[
@@ -97,11 +97,28 @@ describe("Trust charts", () => {
       />,
     );
     const label = img().getAttribute("aria-label");
+    expect(label).toMatch(/^Transcripts where only one guard acted\./);
     expect(label).toContain(`Fusion only ${c.previous_rules.attacks.fusion_only}`);
     expect(label).toContain(`other only ${c.previous_rules.attacks.other_only}`);
     expect(screen.getByText("p<0.001")).toBeInTheDocument();
     expect(screen.getByText("n.s.")).toBeInTheDocument();
     expect(screen.queryByText(/p=\d\.\d{4}/)).toBeNull();
+  });
+
+  it("DiscordantPairs fills its width, on one scale for both sides", () => {
+    const { container } = render(
+      <DiscordantPairs leftLabel="other" rightLabel="ours" groups={[{ title: "t", rows: [{ label: "a", left: 20, right: 80, p: 0.001 }] }]} />,
+    );
+    // a bar's path opens at its base (M) and turns at its end (Q)
+    const [grey, purple] = [...container.querySelectorAll("path")].map((p) => {
+      const at = (cmd) => Number(p.getAttribute("d").match(new RegExp(`${cmd}([\\d.]+),`))[1]);
+      return Math.abs(at("M") - at("Q"));
+    });
+    expect(purple / grey).toBeCloseTo(4, 0);
+    const count = screen.getByText("80", { selector: "text" });
+    const p = screen.getByText("McNemar", { selector: "text" });
+    expect(num(p, "x") - num(count, "x")).toBeLessThan(50); // the longest bar reaches the p-values
+    expect(num(p, "x")).toBeGreaterThan(540); // which sit at the right edge of the 640 px chart
   });
 
   it("FixChanges draws one panel per experiment, attacks before costs", () => {
@@ -116,7 +133,7 @@ describe("Trust charts", () => {
 
   it("GraderVsBaselines is a dot plot: a key, a row per grader and check, no span between marks", () => {
     const rows = evidence.judge_accuracy;
-    const { container } = render(<GraderVsBaselines rows={rows} checkNames={{ direct_prompt_injection: "Prompt injection" }} />);
+    const { container } = render(<GraderVsBaselines rows={rows} />);
     expect(screen.getByText("Regex baseline")).toBeInTheDocument();
     expect(img().getAttribute("aria-label")).toContain(rows[0].f1.toFixed(2));
     expect(container.querySelectorAll("svg[role=img] title").length).toBe(rows.length);
@@ -128,12 +145,28 @@ describe("Trust charts", () => {
     for (const l of horizontal) expect(l.getAttribute("stroke")).toBe("var(--border)");
   });
 
+  it("titles each chart in a line above it, like the bars", () => {
+    const s = evidence.step2_guard;
+    const { container } = render(
+      <>
+        <GuardTradeoff systems={s.systems} />
+        <DiscordantPairs leftLabel="other" rightLabel="ours" groups={[{ title: "t", rows: [{ label: "a", left: 1, right: 2, p: 0.5 }] }]} />
+        <FixChanges cells={evidence.fix_efficacy} />
+        <GraderVsBaselines rows={evidence.judge_accuracy} floor={0.6} />
+      </>,
+    );
+    const figures = [...container.querySelectorAll("figure")];
+    expect(figures).toHaveLength(4);
+    for (const f of figures) {
+      expect(f.firstElementChild.tagName).toBe("FIGCAPTION");
+      expect(f.firstElementChild.textContent.length).toBeLessThan(90);
+    }
+  });
+
   it("renders nothing when the evidence is missing", () => {
     for (const el of [
       <GuardTradeoff key="a" systems={undefined} />,
       <GuardTradeoff key="b" systems={{ fusion: { label: "x" } }} />,
-      <StoppedBars key="c" rows={[]} />,
-      <StoppedBars key="d" rows={[{ heading: "Only a heading" }]} />,
       <DiscordantPairs key="e" groups={[{ title: "t", rows: [] }]} />,
       <FixChanges key="f" cells={undefined} />,
       <GraderVsBaselines key="g" rows={[]} />,

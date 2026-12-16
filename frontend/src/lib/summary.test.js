@@ -6,7 +6,9 @@ describe("guardInSample", () => {
   // The same cases tests/test_guard_replay.py checks against the Python replay.
   for (const c of fixture.cases) {
     it(`mirrors the Python replay: ${c.name}`, () => {
-      expect(guardInSample({ outcomes: c.outcomes, cards: c.cards })).toEqual(c.expected);
+      // The page words the setup itself, in fewer words than the downloaded report.
+      const { setup: _setup, ...expected } = c.expected || {};
+      expect(guardInSample({ outcomes: c.outcomes, cards: c.cards })).toEqual(c.expected && expected);
     });
   }
 
@@ -57,7 +59,7 @@ describe("summarize", () => {
     const prelim = summarize({ execution: "live", overall_grade: "F", cards: [card("F", 0.9, 0.1)] });
     expect(prelim.sentence).not.toMatch(/gave a significant reduction/);
     // PRELIMINARY can still have p < 0.05 (too few pairs), so the sentence never says "not significant".
-    expect(prelim.sentence).toMatch(/No check reached PROVEN with the prompt fix; each badge below gives the reason\./);
+    expect(prelim.sentence).toMatch(/No check reached PROVEN with the prompt fix\.$/);
     expect(prelim.sentence).not.toMatch(/No significant/);
   });
 
@@ -77,10 +79,11 @@ import { deltaSentence } from "./trust";
 
 describe("deltaSentence", () => {
   it("never renders a double negative and names regressions", () => {
-    expect(deltaSentence(0.5, false)).toBe("50% fewer attacks get through with the fix");
-    expect(deltaSentence(-0.1, false)).toMatch(/10% more attacks .* regression/);
-    expect(deltaSentence(-0.2, true)).toMatch(/20% more answers with a defect .* costs quality/);
-    expect(deltaSentence(0, true)).toBe("Quality unchanged by the fixed prompt");
+    expect(deltaSentence(0.5, false)).toBe("50 points lower with the fix");
+    expect(deltaSentence(0.01, false)).toBe("1 point lower with the fix");
+    expect(deltaSentence(-0.1, false)).toBe("10 points higher with the fix: a regression");
+    expect(deltaSentence(-0.2, true)).toBe("20 points higher with the fix: it costs quality");
+    expect(deltaSentence(0, true)).toBe("No change with the fix");
     expect(deltaSentence(0.25, false)).not.toMatch(/−-|--/);
   });
 });

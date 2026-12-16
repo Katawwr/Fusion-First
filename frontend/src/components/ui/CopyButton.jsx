@@ -29,7 +29,7 @@ export default function CopyButton({ text, label = "Copy", className = "" }) {
         display: "inline-flex",
         alignItems: "center",
         gap: "0.45rem",
-        borderRadius: "0.75rem",
+        borderRadius: "0.5rem",
         border: `1px solid ${copied ? "var(--accent)" : "var(--border)"}`,
         background: copied ? "var(--accent-soft)" : "var(--surface-2)",
         padding: "0.5rem 0.9rem",

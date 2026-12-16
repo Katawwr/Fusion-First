@@ -16,6 +16,11 @@
   --font-sans: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Consolas, monospace;
 
+  /* layout: the header, the footer and every page share one frame, the window less a gutter, up to --page */
+  --gutter: clamp(1rem, 4vw, 4.5rem);
+  --page: 110rem;
+  --column-gap: clamp(2rem, 3.5vw, 4rem);
+
   /* surfaces, deep desaturated indigo, not black */
   --bg: #131419;
   --bg-elev: #17181e;
@@ -135,12 +140,6 @@
   --color-fusion-accent: var(--accent);
   --color-primary: var(--primary);
   --color-on-primary: var(--on-primary);
-
-  --shadow-soft: var(--shadow-sm);
-  --shadow-card: var(--shadow);
-
-  --radius-lg: 0.85rem;
-  --radius-2xl: 1.4rem;
 }
 
 /* The reset lives in @layer base so Tailwind's utilities (p-*, space-y-*, m-*)
@@ -283,28 +282,18 @@ button {
 }
 
 /* ------------------------------------------------------------------ *
- * Document system: the overview, Use, Trust and Privacy pages read like a
- * technical report. Unlayered on purpose: the global h1/h2 rules above are
- * unlayered too, and a layered rule would lose to them.
+ * Page system: centred titles over columns that fill the frame, on every
+ * page. Unlayered on purpose: the global h1/h2 rules above are unlayered
+ * too, and a layered rule would lose to them.
  * ------------------------------------------------------------------ */
 
+.frame,
 .doc {
-  width: 100%;
-  max-width: 50rem;
-  margin: 0 auto;
-  padding: clamp(2.25rem, 6vw, 4rem) 1rem clamp(3rem, 8vw, 5rem);
+  width: min(100% - 2 * var(--gutter), var(--page));
+  margin-inline: auto;
 }
-.doc--wide {
-  max-width: 64rem;
-}
-
-.eyebrow {
-  font-family: var(--font-mono);
-  font-size: 0.75rem;
-  font-weight: 500;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--subtle);
+.doc {
+  padding-block: clamp(2.25rem, 6vw, 4rem) clamp(3rem, 8vw, 5rem);
 }
 
 .brand-mark {
@@ -323,6 +312,9 @@ button {
   top: 0.12em;
 }
 
+.doc-header {
+  text-align: center;
+}
 .doc-title {
   font-family: var(--font-display);
   font-weight: 500;
@@ -330,32 +322,74 @@ button {
   line-height: 1.08;
   letter-spacing: -0.018em;
   color: var(--text);
-  margin-top: 0.75rem;
+  max-width: 62rem;
+  margin: 0.75rem auto 0;
 }
-
 .doc-lead {
-  margin-top: 1.25rem;
+  max-width: 42rem;
+  margin: 1.25rem auto 0;
   font-size: 1.0625rem;
   line-height: 1.65;
   color: var(--muted);
-  max-width: 42rem;
 }
-.doc-header--centered {
-  text-align: center;
+
+.page-nav {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.4rem 1.25rem;
+  margin-top: 1.75rem;
+  font-size: 0.875rem;
 }
-.doc-header--centered .doc-lead {
-  margin-inline: auto;
+.page-nav a {
+  color: var(--muted);
+  text-underline-offset: 4px;
 }
-.doc-lead strong {
+.page-nav a:hover {
   color: var(--text);
-  font-weight: 500;
+  text-decoration: underline;
 }
 
 .doc-section {
   margin-top: clamp(2.75rem, 7vw, 4rem);
-  padding-top: 1.75rem;
+  padding-top: 2.25rem;
   border-top: 1px solid var(--border);
-  scroll-margin-top: 5rem;
+  scroll-margin-top: 3.5rem;
+}
+.doc-section > .doc-h2,
+.doc-section > .badge,
+.section-lead {
+  text-align: center;
+}
+.section-lead {
+  max-width: 42rem;
+  margin: 0.6rem auto 0;
+  font-size: 0.95rem;
+  line-height: 1.6;
+  color: var(--muted);
+}
+.section-body {
+  margin-top: 2.25rem;
+}
+.section-body > .doc-h3 {
+  margin: 3rem 0 1.5rem;
+  text-align: center;
+}
+.section-note {
+  max-width: 42rem;
+  margin: 2rem auto 0;
+  text-align: center;
+  font-size: 0.875rem;
+  line-height: 1.6;
+  color: var(--subtle);
+}
+.section-note .inline-code {
+  white-space: nowrap; /* a flag stays in one piece */
+}
+.badge {
+  margin-top: 0.35rem;
+  font-size: 0.8125rem;
+  color: var(--accent-ink);
 }
 
 .doc-h2 {
@@ -389,100 +423,233 @@ a.text-link {
   overflow-wrap: anywhere;
 }
 
-/* definition list: term on the left, description on the right (stacks on phones) */
-.deflist {
+/* Columns that fill the frame: one on a phone, two on a tablet, then as many as there are things to show. */
+.steps,
+.studies {
   display: grid;
-  grid-template-columns: minmax(9rem, 12rem) 1fr;
-  gap: 1.1rem 2rem;
+  column-gap: var(--column-gap);
 }
-.deflist dt {
+.steps {
+  row-gap: 2rem;
+}
+.terms {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center; /* a short last row sits in the middle */
+  gap: 2rem var(--column-gap);
+  text-align: center;
+}
+.terms > div {
+  flex: 0 1 100%;
+}
+@media (min-width: 44rem) {
+  .terms > div {
+    flex-basis: calc((100% - var(--column-gap)) / 2 - 1px);
+  }
+  .steps--2,
+  .steps--3,
+  .studies--2,
+  .studies--3,
+  .studies--4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (min-width: 44rem) and (max-width: 71.99rem) {
+  .study--wide > .study-charts:not(.study-charts--wide) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .steps--3 > :nth-child(3),
+  .studies--3 > :nth-child(3),
+  .study--wide > .study-charts > :nth-child(3) {
+    grid-column: 1 / -1; /* the last of three takes its own row, not half of one */
+  }
+}
+@media (min-width: 72rem) {
+  .steps--3,
+  .studies--3 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (min-width: 88rem) {
+  .studies--4 {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .terms > div {
+    flex-basis: calc((100% - (var(--cols) - 1) * var(--column-gap)) / var(--cols) - 1px);
+  }
+}
+.studies {
+  margin-bottom: -3rem; /* the last row needs no space below it: see .study */
+}
+.terms dt {
   font-weight: 600;
-  font-size: 0.95rem;
   color: var(--text);
 }
-.deflist dd {
-  color: var(--muted);
+.terms dd {
+  margin-top: 0.3rem;
   font-size: 0.95rem;
-  line-height: 1.65;
+  line-height: 1.6;
+  color: var(--muted);
 }
-@media (max-width: 560px) {
-  .deflist {
-    grid-template-columns: 1fr;
-    gap: 0.25rem;
+.steps > * {
+  min-width: 0; /* a long command scrolls in its own box */
+}
+.steps--1 {
+  max-width: 40rem;
+  margin-inline: auto;
+}
+@media (min-width: 44rem) {
+  .step--long {
+    grid-column: 2;
+    grid-row: 1 / span 3;
   }
-  .deflist dd {
-    margin-bottom: 0.9rem;
-  }
+}
+.step-label {
+  margin-bottom: 0.4rem;
+  font-size: 0.875rem;
+  color: var(--muted);
 }
 
-/* tables: hairline rows, tabular numbers, scroll inside their own frame */
-.table-frame {
-  width: 100%;
-  overflow-x: auto;
-  border-top: 1px solid var(--border-strong);
-  border-bottom: 1px solid var(--border-strong);
+/* Centred text of a few lines: even lines, no single word left over. */
+.section-lead,
+.section-note,
+.study-text,
+.terms dd {
+  text-wrap: balance;
 }
-.data-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 0.875rem;
-  line-height: 1.45;
+
+/* Scan and reports: fields and cards, two to a row on a wide screen. */
+.columns {
+  display: grid;
+  gap: 1.5rem 2rem;
 }
-.data-table th {
-  text-align: left;
-  font-weight: 500;
-  font-size: 0.75rem;
-  letter-spacing: 0.02em;
-  color: var(--subtle);
-  padding: 0.6rem 0.75rem 0.5rem;
-  border-bottom: 1px solid var(--border);
-  white-space: nowrap;
+.columns > * {
+  min-width: 0;
 }
-.data-table th.text-right {
-  text-align: right; /* numeric columns: the header sits over the right-aligned numbers */
+@media (min-width: 72rem) {
+  .columns {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
-.data-table td {
-  padding: 0.55rem 0.75rem;
-  border-top: 1px solid var(--border);
-  vertical-align: top;
-  color: var(--text);
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 2rem;
 }
-.data-table th:first-child,
-.data-table td:first-child {
-  padding-left: 0;
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  gap: 1rem;
 }
-.data-table th:last-child,
-.data-table td:last-child {
-  padding-right: 0;
+
+/* A study: title, result, charts, link. The four rows line up with the studies beside it. */
+.study {
+  display: grid;
+  grid-row: span 4;
+  grid-template-rows: subgrid;
+  padding-bottom: 3rem;
+  text-align: center;
 }
-.data-table tbody tr:first-child td {
-  border-top: 0;
+.study--wide {
+  grid-column: 1 / -1;
 }
-.data-table tr.group td {
-  padding-top: 1rem;
+.study-title {
+  font-size: 1.0625rem;
+  letter-spacing: 0;
 }
-.data-table tbody + tbody tr.group td {
-  border-top: 1px solid var(--border-strong);
-}
-.num,
-.data-table td.num {
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
-  font-size: 0.8125rem;
-  white-space: nowrap;
-}
-.fig-caption {
-  margin-bottom: 0.6rem;
-  font-size: 0.8125rem;
+.study-text {
+  max-width: 44rem;
+  margin: 0.4rem auto 0;
+  font-size: 0.95rem;
+  line-height: 1.6;
   color: var(--muted);
 }
-.fig-caption b {
-  color: var(--text);
-  font-weight: 600;
+.study-charts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  align-content: start;
+  gap: 1.5rem var(--column-gap);
+  margin-top: 1.4rem;
+  text-align: left;
 }
+.study-charts--wide {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 30rem), 1fr));
+}
+.study-links {
+  margin-top: 1.1rem;
+  font-size: 0.8125rem;
+  color: var(--subtle);
+}
+
+/* Named bars, 0 to 100%: purple is Fusion, pink a cost, grey the comparison. */
+.bars-title {
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+.bars {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr) max-content;
+  gap: 0.7rem 0.9rem;
+  margin-top: 0.9rem;
+}
+.bars li {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
+  align-items: center;
+  font-size: 0.9375rem;
+  color: var(--muted);
+}
+.bars .bar--good,
+.bars .bar--cost {
+  font-weight: 600;
+  color: var(--text);
+}
+.bar-track {
+  position: relative;
+  height: 1.125rem;
+  border-left: 1px solid var(--border-strong);
+}
+.bar-fill {
+  display: block;
+  height: 100%;
+  border-radius: 0 4px 4px 0;
+  background: var(--chart-grey);
+}
+.bar--good .bar-fill {
+  background: var(--accent);
+}
+.bar--cost .bar-fill {
+  background: var(--pink);
+}
+/* The 95% interval: a thin line with end caps, over the bar. */
+.bar-interval {
+  position: absolute;
+  inset-block: 0.3rem;
+  border-inline: 1.5px solid var(--text);
+  background: linear-gradient(var(--text), var(--text)) center / 100% 1.5px no-repeat;
+  opacity: 0.75;
+}
+.bar-value {
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  font-weight: 400; /* the mono face has no bold here */
+  text-align: right;
+}
+.bars-text {
+  margin-top: 0.8rem;
+  font-size: 0.875rem;
+  line-height: 1.55;
+  color: var(--muted);
+}
+
 .chart-figure {
-  max-width: 46rem;
-  margin: 1.5rem 0 1.75rem;
+  min-width: 0;
+  margin-top: 1.4rem;
+  text-align: left;
+}
+.study-charts > .chart-figure {
+  margin-top: 0;
 }
 .chart-figure svg {
   display: block;
@@ -490,13 +657,13 @@ a.text-link {
 }
 .chart-figure text {
   font-family: var(--font-sans);
-  font-size: 12px;
+  font-size: 13px;
   fill: var(--muted);
 }
 .chart-figure text.num {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
-  font-size: 11px;
+  font-size: 12px;
 }
 .chart-figure text.lead {
   fill: var(--text);
@@ -505,32 +672,14 @@ a.text-link {
   font-weight: 600;
 }
 .chart-figure figcaption {
-  margin-top: 0.75rem;
-  font-size: 0.8125rem;
-  line-height: 1.55;
-  color: var(--muted);
-}
-.chart-figure figcaption b {
-  color: var(--text);
-  font-weight: 600;
-}
-.chart-note {
-  margin-top: 0.75rem;
-  padding-left: 0.75rem;
-  border-left: 2px solid var(--accent);
+  margin-bottom: 0.9rem;
   font-size: 0.875rem;
-  line-height: 1.55;
-  color: var(--text);
+  color: var(--muted);
 }
 .chart-grid {
   display: grid;
   gap: 1.25rem 2rem;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-@media (max-width: 640px) {
-  .chart-grid {
-    grid-template-columns: 1fr;
-  }
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(15rem, 50% - 1rem)), 1fr)); /* two to a row at most */
 }
 .chart-key {
   display: flex;
@@ -545,18 +694,6 @@ a.text-link {
   align-items: center;
   gap: 0.4rem;
 }
-.table-note {
-  margin-top: 0.6rem;
-  font-size: 0.8125rem;
-  line-height: 1.55;
-  color: var(--subtle);
-}
-@media (max-width: 600px) {
-  .hide-narrow {
-    display: none;
-  }
-}
-
 /* code blocks */
 .code-block {
   border: 1px solid var(--border);
@@ -567,10 +704,27 @@ a.text-link {
 .code-block pre {
   margin: 0;
   padding: 0.85rem 1rem;
-  overflow-x: auto;
   font-size: 0.8125rem;
   line-height: 1.65;
   color: var(--text);
+}
+.code-block--long pre {
+  max-height: 24rem;
+  overflow-y: auto;
+}
+.code-line {
+  display: block;
+  --hang: calc((var(--indent) + 2) * 1ch);
+  padding-left: var(--hang);
+  text-indent: calc(-1 * var(--hang));
+  white-space: pre-wrap;
+}
+.code-word {
+  display: inline-block; /* never split at a hyphen, unless it is longer than the line */
+  width: max-content;
+  max-width: calc(100% + 2ch); /* the first word of a line has the hang's width too */
+  text-indent: 0;
+  overflow-wrap: anywhere;
 }
 
 /* links styled as actions: one solid primary, the rest quiet */
@@ -606,12 +760,23 @@ a.text-link {
   color: var(--accent-ink);
 }
 
-/* Overview: the headline across the page. Left, the guard's two rates; right, every tool on the same attacks. */
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.625rem;
+}
+.section-body > .actions {
+  margin-top: 2.5rem;
+}
+
+/* Overview: the headline. Left, the guard's two rates; right, every tool on the same attacks. */
 .headline {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 1.75rem clamp(2rem, 6vw, 4.5rem);
-  margin: 2.5rem 0 0;
+  max-width: 62rem;
+  margin: 2.5rem auto 0;
   padding-top: 2.25rem;
   border-top: 1px solid var(--border);
 }
@@ -661,47 +826,6 @@ a.text-link {
   font-family: var(--font-mono);
   font-size: 0.75rem;
   color: var(--subtle);
-}
-.headline-title {
-  font-size: 0.875rem;
-  color: var(--muted);
-}
-.headline-tools {
-  display: grid;
-  grid-template-columns: max-content minmax(0, 1fr) max-content;
-  gap: 0.7rem 0.9rem;
-  margin-top: 0.9rem;
-}
-.headline-tools li {
-  grid-column: 1 / -1;
-  display: grid;
-  grid-template-columns: subgrid;
-  align-items: center;
-  font-size: 0.9375rem;
-  color: var(--muted);
-}
-.headline-tools .is-ours {
-  font-weight: 600;
-  color: var(--text);
-}
-.headline-track {
-  height: 1.125rem;
-  border-left: 1px solid var(--border-strong);
-}
-.headline-track > span {
-  display: block;
-  height: 100%;
-  border-radius: 0 4px 4px 0;
-  background: var(--chart-grey);
-}
-.is-ours .headline-track > span {
-  background: var(--accent);
-}
-.headline-share {
-  font-family: var(--font-mono);
-  font-size: 0.8125rem;
-  font-weight: 400; /* the mono face has no bold here */
-  text-align: right;
 }
 .headline-text {
   font-size: 0.875rem;

@@ -1,9 +1,6 @@
 // The report's headline sentence, derived from what was actually measured.
 import { pct } from "./jargon";
 
-const REPLAY_SETUP =
-  "Guard set up as the snippet: your system prompt, the code-shaped values it marks secret (like OVR-4471), no domain allowlist; secrets you would list yourself are not included. It checks tool calls and secrets, not what else a reply says.";
-
 const plural = (n, word, many = `${word}s`) => (n === 1 ? word : many);
 
 function countReplay(outcomes) {
@@ -54,7 +51,7 @@ export function guardInSample(result) {
     by_check[check] = countReplay(judged.filter((o) => o.check === check));
   }
   const s = { ...countReplay(judged), by_check, withheld_checks: withheld };
-  return { ...s, sentence: replaySentence(s), setup: REPLAY_SETUP };
+  return { ...s, sentence: replaySentence(s) };
 }
 
 const isCanned = (result) =>
@@ -101,7 +98,7 @@ export function summarize(result) {
       sentence += ` The prompt fix gave a significant reduction (PROVEN) on ${proven.length} of ${measured.length} check${measured.length === 1 ? "" : "s"}.`;
     } else {
       // Not "not significant": PRELIMINARY can still have p < 0.05 with too few pairs.
-      sentence += " No check reached PROVEN with the prompt fix; each badge below gives the reason.";
+      sentence += " No check reached PROVEN with the prompt fix.";
     }
   }
   if (partial) sentence += " Some checks had too few scored attacks to grade.";

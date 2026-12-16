@@ -1,20 +1,33 @@
 import React from "react";
 import { describe, expect, it } from "vitest";
-import { render } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { HelmetProvider } from "react-helmet-async";
 import { MemoryRouter } from "react-router-dom";
 import Privacy from "./Privacy";
 import Footer from "../components/layout/Footer";
 
+const renderPrivacy = () =>
+  render(
+    <HelmetProvider>
+      <MemoryRouter>
+        <Privacy />
+      </MemoryRouter>
+    </HelmetProvider>,
+  );
+
 describe("Privacy page", () => {
+  it("says in short entries what leaves your machine, and to whom", () => {
+    renderPrivacy();
+    const region = screen.getByRole("region", { name: "Privacy" });
+    const entry = (term) => within(region).getByText(term).nextSibling.textContent;
+    expect(entry("Local use")).toMatch(/only on your machine/);
+    expect(entry("Claude as the grader")).toMatch(/including your prompt, to Anthropic/);
+    expect(entry("Hosted models")).toMatch(/its own terms/);
+    for (const dd of region.querySelectorAll("dd")) expect(dd.textContent.length, dd.textContent).toBeLessThan(230);
+  });
+
   it("names every browser storage the app uses and the API-spend gate", () => {
-    const { container } = render(
-      <HelmetProvider>
-        <MemoryRouter>
-          <Privacy />
-        </MemoryRouter>
-      </HelmetProvider>,
-    );
+    const { container } = renderPrivacy();
     const text = container.textContent;
     expect(text).toMatch(/localStorage/);
     expect(text).toMatch(/sessionStorage/); // src/lib/session.js keeps the last scan

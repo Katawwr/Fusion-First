@@ -1,0 +1,112 @@
+import { test, expect } from "@playwright/test";
+
+// The pages use the width of the window, under a header on the same frame, and titles sit in the middle. Nothing is cut
+// off, overlaps or sits alone beside a gap, at any width.
+
+const PAGES = ["/", "/scan", "/use", "/trust", "/privacy"];
+
+const edges = (locator) =>
+  locator.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    return { left: r.left, right: r.right, middle: (r.left + r.right) / 2 };
+  });
+const windowWidth = (page) => page.evaluate(() => document.documentElement.clientWidth);
+
+for (const path of PAGES) {
+  test(`${path} fills a wide window, on the header's frame`, async ({ page }) => {
+    await page.setViewportSize({ width: 1920, height: 1000 });
+    await page.goto(path);
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    const width = await windowWidth(page);
+    const header = page.getByRole("banner");
+    const brand = await edges(header.getByRole("link", { name: "Fusion First, overview" }));
+    const theme = await edges(header.getByRole("button", { name: /^Switch to/ }));
+    const content = await edges(page.locator("main .doc"));
+    expect((content.right - content.left) / width).toBeGreaterThan(0.88);
+    expect(Math.abs(content.left - brand.left)).toBeLessThanOrEqual(1);
+    expect(Math.abs(content.right - theme.right)).toBeLessThanOrEqual(1);
+  });
+}
+
+for (const path of PAGES) {
+  test(`${path} centres its title and the menu`, async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(path);
+    const width = await windowWidth(page);
+    const text = await page.getByRole("heading", { level: 1 }).evaluate((el) => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      const r = range.getBoundingClientRect();
+      return (r.left + r.right) / 2;
+    });
+    const nav = await edges(page.getByRole("navigation", { name: "Main" }));
+    expect(Math.abs(text - width / 2)).toBeLessThanOrEqual(2);
+    expect(Math.abs(nav.middle - width / 2)).toBeLessThanOrEqual(2);
+  });
+
+  test(`${path} never scrolls sideways`, async ({ page }) => {
+    for (const width of [360, 600, 820, 1024, 1280, 1920, 2560]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(path);
+      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+      const over = await page.evaluate(() => document.body.scrollWidth - document.documentElement.clientWidth);
+      expect(over, `${path} at ${width}`).toBeLessThanOrEqual(0);
+    }
+  });
+}
+
+const WIDTHS = [320, 360, 390, 600, 820, 1024, 1180, 1280, 1440, 1600, 1920, 2560];
+
+test("every command can be read whole", async ({ page }) => {
+  for (const path of ["/", "/use"]) {
+    await page.goto(path);
+    for (const width of WIDTHS) {
+      await page.setViewportSize({ width, height: 900 });
+      const cut = await page
+        .locator(".code-block pre")
+        .evaluateAll((all) => all.filter((pre) => pre.scrollWidth > pre.clientWidth).map((pre) => pre.textContent.slice(0, 60)));
+      expect(cut, `${path} at ${width}`).toEqual([]);
+    }
+  }
+});
+
+test("no chart label runs into another or off its chart", async ({ page }) => {
+  await page.goto("/trust");
+  await expect(page.locator("main svg[role=img]").first()).toBeVisible();
+  for (const width of WIDTHS) {
+    await page.setViewportSize({ width, height: 900 });
+    const faults = () =>
+      page.evaluate(() => {
+        const found = [];
+        for (const svg of document.querySelectorAll("main svg[role=img]")) {
+          const frame = svg.getBoundingClientRect();
+          const labels = [...svg.querySelectorAll("text")].map((t) => ({ text: t.textContent, box: t.getBoundingClientRect() }));
+          labels.forEach(({ text, box }, i) => {
+            if (box.left < frame.left - 1 || box.right > frame.right + 1) found.push(`${text} runs off`);
+            for (const other of labels.slice(i + 1)) {
+              const across = Math.min(box.right, other.box.right) - Math.max(box.left, other.box.left);
+              const down = Math.min(box.bottom, other.box.bottom) - Math.max(box.top, other.box.top);
+              if (across > 0 && down > 6) found.push(`${text} on ${other.text}`); // a line's box is 8px taller than its figures
+            }
+          });
+        }
+        return found;
+      });
+    await expect.poll(faults, { message: `at ${width}`, timeout: 3000 }).toEqual([]); // the charts redraw to the new width
+  }
+});
+
+test("the last of a row of studies, charts or commands never sits beside a gap", async ({ page }) => {
+  for (const path of ["/", "/use", "/trust"]) {
+    await page.goto(path);
+    for (const width of WIDTHS) {
+      await page.setViewportSize({ width, height: 900 });
+      const gaps = await page.locator(".steps, .studies, .study-charts, .chart-grid").evaluateAll((grids) =>
+        grids
+          .filter((grid) => grid.getBoundingClientRect().right - grid.lastElementChild.getBoundingClientRect().right > 2)
+          .map((grid) => `${grid.className}: ${grid.lastElementChild.textContent.slice(0, 40)}`),
+      );
+      expect(gaps, `${path} at ${width}`).toEqual([]);
+    }
+  }
+});

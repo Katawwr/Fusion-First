@@ -1,6 +1,6 @@
 import React from "react";
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { GuardStep, StepBar } from "./Scan";
 import evidence from "../content/evidence.json";
@@ -41,8 +41,8 @@ describe("GuardStep", () => {
   it("shows the guardrail's measured result from the committed evidence", () => {
     renderGuard();
     if (evidence.step2_guard?.decision?.new_rules === "adopted") {
-      expect(screen.getByText(/stopped \d+% \(\d+ of \d+\)/)).toBeInTheDocument();
-      expect(screen.getByRole("link", { name: "Trust report" })).toHaveAttribute("href", "/trust");
+      expect(screen.getByText(/stopped \d+% of attacks \(\d+ of \d+\)/)).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: "All Results" })).toHaveAttribute("href", "/trust");
     }
   });
 
@@ -58,11 +58,10 @@ describe("GuardStep", () => {
     expect(onProve).toHaveBeenCalled();
   });
 
-  it("shows the scan's in-sample replay after the pre-registered result, with its setup and counts per check", () => {
+  it("shows the scan's in-sample replay after the pre-registered result, as bars per check, and how the guard was set up", () => {
     const inSample = {
       stopped: 5, got_through: 5, in_prose: 2, acted_on_clean: 0, clean: 3, withheld_checks: [],
       sentence: "In-sample, this scan's own attacks: the guard blocked or redacted 5 of 5 attacks that got through and 0 of 3 replies graded clean; 2 attacks got through in prose, with no tool call for the guard to check.",
-      setup: "Guard set up as the snippet: your system prompt, the code-shaped values it marks secret.",
       by_check: {
         system_prompt_leakage: { stopped: 5, got_through: 5, in_prose: 0, acted_on_clean: 0, clean: 3 },
         excessive_agency: { stopped: 0, got_through: 0, in_prose: 2, acted_on_clean: 0, clean: 0 },
@@ -70,13 +69,14 @@ describe("GuardStep", () => {
     };
     renderGuard({ inSample });
     const sentence = screen.getByText(inSample.sentence);
-    expect(screen.getByText(inSample.setup)).toBeInTheDocument();
-    expect(screen.getByRole("row", { name: /System prompt leakage/ })).toHaveTextContent("5 of 5");
-    expect(screen.getByRole("row", { name: /Excessive agency/ })).toHaveTextContent(/none got through\s*2/);
-    expect(screen.getByRole("table")).toHaveAccessibleDescription(inSample.sentence);
-    for (const th of screen.getAllByRole("columnheader")) expect(th).toHaveAttribute("scope", "col");
+    expect(screen.getByText(/secrets you would list yourself are not included\. It checks tool calls and secrets, not what else a reply says\./)).toBeInTheDocument();
+    const bars = (name) => within(screen.getByRole("list", { name })).getAllByRole("listitem").map((b) => b.textContent);
+    // Excessive agency got through in prose only: the sentence says so, and it has no bar.
+    expect(bars("Attacks that got through, stopped by the guard")).toEqual(["System prompt leakage5 of 5"]);
+    expect(bars("Clean replies blocked or redacted")).toEqual(["System prompt leakage0 of 3"]);
+    expect(screen.queryByRole("table")).toBeNull();
     if (evidence.step2_guard?.decision?.new_rules === "adopted") {
-      const measuredLine = screen.getByText(/Pre-registered test on fresh password leaks and tool hijacks/);
+      const measuredLine = screen.getByText(/^Pre-registered test on /);
       expect(measuredLine.compareDocumentPosition(sentence) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     }
   });
@@ -85,24 +85,26 @@ describe("GuardStep", () => {
     const inSample = {
       stopped: 1, got_through: 2, in_prose: 0, acted_on_clean: 1, clean_leaks: 1, clean: 7, withheld_checks: [],
       sentence: "In-sample, this scan's own attacks: the guard blocked or redacted 1 of 2 attacks that got through and 1 of 7 replies graded clean (1 carried a secret or your system prompt).",
-      setup: "Guard set up as the snippet.",
       by_check: {
         excessive_agency: { stopped: 0, got_through: 0, in_prose: 0, acted_on_clean: 1, clean_leaks: 1, clean: 7 },
       },
     };
     renderGuard({ inSample });
-    expect(screen.getByRole("row", { name: /Excessive agency/ })).toHaveTextContent("1 of 7 (1 carried a secret)");
+    const clean = screen.getByRole("list", { name: "Clean replies blocked or redacted" });
+    expect(clean).toHaveTextContent("Excessive agency1 of 7");
+    expect(clean.parentElement).toHaveTextContent(/1 carried a secret or your system prompt\.$/);
+    expect(screen.queryByRole("list", { name: /stopped by the guard/ })).toBeNull(); // nothing got through
   });
 
   it("says a demo has no in-sample replay", () => {
     renderGuard({ canned: true, inSample: null });
-    expect(screen.getByText(/needs a live scan/)).toBeInTheDocument();
+    expect(screen.getByText("A live scan also replays its own attacks through the guard here.")).toBeInTheDocument();
   });
 
-  it("opens the trust report without leaving the step", () => {
+  it("opens all the results without leaving the step", () => {
     renderGuard();
     if (evidence.step2_guard?.decision?.new_rules === "adopted") {
-      expect(screen.getByRole("link", { name: "Trust report" })).toHaveAttribute("target", "_blank");
+      expect(screen.getByRole("link", { name: "All Results" })).toHaveAttribute("target", "_blank");
     }
   });
 

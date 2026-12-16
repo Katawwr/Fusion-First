@@ -11,7 +11,7 @@ export default function DemoBanner({ className = "" }) {
         alignItems: "flex-start",
         gap: "0.6rem",
         padding: "0.75rem 1rem",
-        borderRadius: "0.85rem",
+        borderRadius: "0.5rem",
         border: "1px solid var(--border-strong)",
         background: "var(--surface-2)",
         fontSize: "0.9375rem",

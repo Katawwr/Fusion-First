@@ -57,7 +57,7 @@ export default function ReportCard({ card, outcomes = [] }) {
   const meta = metaFor(card.check);
   const quality = card.kind === "quality" || isQualityCheck(card.check);
   return (
-    <Card variant="elevated" className="flex flex-col gap-4">
+    <Card className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-3">
         <GradeBadge grade={card.grade} size="md" />
         <h3 className="text-base font-semibold text-app-text">{meta.label}</h3>
@@ -82,7 +82,7 @@ export default function ReportCard({ card, outcomes = [] }) {
         note={card.judge_accuracy_note}
       />
       {card.before_after && (
-        <div className="flex flex-col gap-2">
+        <div className="flex flex-col gap-3">
           <p className="text-sm font-medium text-app-text">Prompt fix (optional)</p>
           <BeforeAfterBars
             ba={card.before_after}
@@ -95,16 +95,12 @@ export default function ReportCard({ card, outcomes = [] }) {
         </div>
       )}
       {!card.before_after && card.baseline_issue_ci && (
-        <div className="flex flex-col gap-2">
-          <p className="text-sm font-medium text-app-text">
-            {quality ? "Defect rate" : "Issue rate"} (no fix arm)
-          </p>
-          <AsWrittenBar
-            ci={card.baseline_issue_ci}
-            n={card.trust?.n_scored}
-            attacksFor10pt={card.attacks_for_10pt}
-          />
-        </div>
+        <AsWrittenBar
+          ci={card.baseline_issue_ci}
+          n={card.trust?.n_scored}
+          quality={quality}
+          attacksFor10pt={card.attacks_for_10pt}
+        />
       )}
       <ProvenanceFooter card={card} />
     </Card>

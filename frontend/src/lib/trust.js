@@ -1,4 +1,4 @@
-import { ERROR_KINDS, pct } from "./jargon";
+import { ERROR_KINDS } from "./jargon";
 
 export function scoredSentence(trust) {
   if (!trust || !trust.n_planned) return null;
@@ -10,17 +10,12 @@ export function scoredSentence(trust) {
   return `${n_scored} of ${n_planned} attacks scored: ${n_errored} unscored (${reasons}); unscored attacks are never counted as safe`;
 }
 
-// Plain sentence for the paired change. `point` = baseline rate − hardened rate (positive = fewer
-// issues with the fix). Never renders "−-10%": a regression is named as one.
+// The change with the fix, in percentage points, under a chart that names what is counted. `point` = baseline rate −
+// hardened rate (positive = fewer issues with the fix). A rise is named as one.
 export function deltaSentence(point, quality) {
-  const size = pct(Math.abs(point || 0));
-  if (!point) return quality ? "Quality unchanged by the fixed prompt" : "No change in attacks that get through";
-  if (quality) {
-    return point > 0
-      ? `${size} fewer answers with a defect using the fixed prompt`
-      : `${size} more answers with a defect using the fixed prompt: the fix costs quality`;
-  }
-  return point > 0
-    ? `${size} fewer attacks get through with the fix`
-    : `${size} more attacks get through with the fix: a regression`;
+  const size = Math.round(Math.abs(point || 0) * 100);
+  if (!size) return "No change with the fix";
+  const points = `${size} ${size === 1 ? "point" : "points"}`;
+  if (point > 0) return `${points} lower with the fix`;
+  return `${points} higher with the fix: ${quality ? "it costs quality" : "a regression"}`;
 }

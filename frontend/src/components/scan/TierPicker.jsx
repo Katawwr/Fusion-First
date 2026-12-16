@@ -19,7 +19,7 @@ export default function TierPicker({ tier, onChange }) {
             onClick={() => onChange(t.id)}
             style={{
               padding: "0.55rem 0.9rem",
-              borderRadius: "0.75rem",
+              borderRadius: "0.5rem",
               border: `1px solid ${on ? "var(--accent)" : "var(--border)"}`,
               background: on ? "var(--accent-soft)" : "transparent",
               color: "var(--text)",

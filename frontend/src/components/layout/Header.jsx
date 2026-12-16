@@ -35,8 +35,9 @@ export default function Header() {
       className="sticky top-0 z-50 border-b border-app-border"
       style={{ background: "color-mix(in srgb, var(--bg) 88%, transparent)", backdropFilter: "blur(8px)" }}
     >
-      <div className="mx-auto flex h-14 max-w-[64rem] items-center justify-between gap-4 px-4">
-        <Link to="/" className="flex items-center gap-2.5 no-underline" aria-label="Fusion First, overview">
+      {/* Equal sides keep the menu in the middle of the window. */}
+      <div className="frame grid h-14 grid-cols-[1fr_auto] items-center gap-4 md:grid-cols-[1fr_auto_1fr]">
+        <Link to="/" className="flex items-center gap-2.5 justify-self-start no-underline" aria-label="Fusion First, overview">
           <BrandMark />
           <span className="brand-wordmark text-app-text">Fusion First</span>
         </Link>
@@ -49,7 +50,7 @@ export default function Header() {
           ))}
         </nav>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1.5 justify-self-end">
           <a
             href={REPO_URL}
             target="_blank"

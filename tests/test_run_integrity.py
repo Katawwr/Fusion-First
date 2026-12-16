@@ -262,8 +262,8 @@ async def test_report_html_shows_why_a_grade_is_withheld_and_independence(tmp_pa
 def test_html_delta_never_double_negative():
     from fusion_first.engine.report_html import _delta_text
 
-    assert _delta_text(0.25) == "25% lower issue rate with the fix"
-    assert _delta_text(-0.1) == "10% higher issue rate with the fix (regression)"
+    assert _delta_text(0.25) == "Issue rate 25 points lower with the fix"
+    assert _delta_text(-0.1) == "Issue rate 10 points higher with the fix (regression)"
     assert _delta_text(0.0) == "Issue rate unchanged by the fix"
 
 

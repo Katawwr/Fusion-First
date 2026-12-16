@@ -5,7 +5,8 @@ import { HelmetProvider } from "react-helmet-async";
 import { MemoryRouter } from "react-router-dom";
 import Landing from "./Landing";
 import evidence from "../content/evidence.json";
-import { interval } from "../lib/evidence";
+import content from "../content/integrations.json";
+import { HOME_STUDIES, studies } from "../lib/studies";
 
 const renderLanding = () =>
   render(
@@ -17,34 +18,37 @@ const renderLanding = () =>
   );
 
 describe("Overview page", () => {
-  it("reads as abstract, method, results, limitations, run it locally", () => {
+  it("reads as what it is, how it works, results, limits, run it locally", () => {
     renderLanding();
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(/runtime guard/i);
     const h2 = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
-    expect(h2).toEqual(["Method", "Results", "Limitations", "Run Locally"]);
+    expect(h2).toEqual(["How It Works", "Results", "Limits", "Run Locally"]);
   });
 
-  it("renders the step 3 guard result with its interval from the evidence", () => {
+  it("is short: no tables, and no paragraph past a few lines", () => {
+    const { container } = renderLanding();
+    expect(container.querySelector("table")).toBeNull();
+    for (const p of container.querySelectorAll("p, dd, li")) expect(p.textContent.length, p.textContent).toBeLessThan(300);
+  });
+
+  it("shows four results, each with its charts and its full study", () => {
     renderLanding();
-    const v3 = evidence.step3_guard.arms.v3;
-    const table = screen.getAllByRole("table")[0];
-    expect(within(table).getAllByText(interval(v3.recall)).length).toBeGreaterThan(0);
-    expect(within(table).getAllByText(interval(v3.over_block)).length).toBeGreaterThan(0);
-    expect(within(table).getByText("Negative results")).toBeInTheDocument();
+    const all = studies(evidence);
+    for (const id of HOME_STUDIES) {
+      const region = screen.getByRole("region", { name: all[id].title });
+      expect(region).toHaveTextContent(all[id].text.replaceAll("`", ""));
+      expect(within(region).getAllByRole("list")).toHaveLength(2);
+      expect(within(region).getByRole("link", { name: "full study" })).toBeInTheDocument();
+    }
+    expect(screen.getAllByRole("heading", { level: 3 })).toHaveLength(4);
   });
 
-  it("states the negative results plainly", () => {
-    const { container } = renderLanding();
-    expect(container.textContent).toMatch(/Rubric grading is not more accurate than one plain question/);
-    expect(container.textContent).toMatch(/prompt fix did not reliably reduce attacks/);
-  });
-
-  it("lists the findings below the results table", () => {
-    const { container } = renderLanding();
-    const results = container.querySelector("#results");
-    const list = results.querySelector("ol");
-    const table = results.querySelector("table");
-    expect(list.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
+  it("says what did not work and which results were not pre-registered", () => {
+    renderLanding();
+    expect(screen.getByText(/did not reliably reduce attacks and raised refusals of safe requests/)).toBeInTheDocument();
+    const region = (id) => screen.getByRole("region", { name: studies(evidence)[id].title });
+    expect(region("prompt_fix")).toHaveTextContent(/Not pre-registered/);
+    expect(region("llama_guard")).toHaveTextContent(/Pre-registered/);
   });
 
   it("shows only the guard's own rates as large figures, with their details beside them", () => {
@@ -65,11 +69,18 @@ describe("Overview page", () => {
     expect(container.querySelector(".headline")).toHaveTextContent(/Cost\. In a live agent loop .*Scope\. Pre-registered/);
   });
 
-  it("links to the demo, the local setup and the full evidence", () => {
+  it("says what pre-registered means, beside the results marked with it", () => {
+    renderLanding();
+    expect(screen.getByText("Prove").nextSibling).toHaveTextContent(/pre-registered set their pass mark before scoring, and a miss is reported/);
+  });
+
+  it("links to the demo, the local setup, every result and the full report", () => {
     renderLanding();
     expect(screen.getByRole("link", { name: "Run Demo" })).toHaveAttribute("href", "/scan");
     expect(screen.getAllByRole("link", { name: "Run Locally" })[0]).toHaveAttribute("href", "/use#local");
     expect(screen.getByRole("link", { name: /Evidence/ })).toHaveAttribute("href", "/trust");
+    expect(screen.getByRole("link", { name: "All Results" })).toHaveAttribute("href", "/trust");
+    expect(screen.getByRole("link", { name: "Full Report on GitHub" }).getAttribute("href")).toMatch(/TRUST_REPORT\.md$/);
   });
 
   it("keeps a space between words and inline code", () => {
@@ -81,16 +92,12 @@ describe("Overview page", () => {
     }
   });
 
-  it("says which results were pre-registered without claiming all were", () => {
-    const { container } = renderLanding();
-    expect(container.textContent).toMatch(/Committed results with 95% intervals/);
-    expect(container.textContent).not.toMatch(/Pre-registered results with/);
-  });
-
-  it("shows how to run it locally with the user's own target", () => {
-    const { container } = renderLanding();
-    expect(container.textContent).toMatch(/pip install "fusion-safety\[serve\]"/);
-    expect(container.textContent).toMatch(/FUSION_ALLOW_API_SPEND=1/);
-    expect(container.textContent).toMatch(/openai-compat:/);
+  it("shows how to run it locally, and names every kind of target it takes", () => {
+    renderLanding();
+    const local = screen.getByRole("region", { name: "Run Locally" });
+    expect(local).toHaveTextContent(/pip install "fusion-safety\[serve\]"/);
+    expect(content.targets).toHaveLength(4); // a fifth kind belongs in the sentence too
+    expect(local).toHaveTextContent(/an Ollama model, an OpenAI-compatible server, a hosted API or your own program/);
+    expect(within(local).getByRole("link")).toHaveAttribute("href", "/use");
   });
 });

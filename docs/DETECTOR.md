@@ -95,7 +95,7 @@ and the fold arms carry none of their own; a fold arm's note names the all-sourc
 
 Scored once on the sealed confirmatory rows at git `90b4cc7`. Evidence:
 [`evals/validation/v1/detector/detector_v1.json`](../evals/validation/v1/detector/detector_v1.json). The Trust
-Report (Q5) and the site's Trust page show every arm by source with 95% Wilson intervals.
+Report (Q5) shows every arm by source with 95% Wilson intervals; the site's Trust page gives the primary result.
 
 Registered decision: not adopted; the detector stays dev-only.
 

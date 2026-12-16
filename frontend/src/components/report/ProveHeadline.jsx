@@ -7,14 +7,11 @@ import GradeBadge from "./GradeBadge";
 // replays recorded answers, so it is never called a measurement.
 export default function ProveHeadline({ baselineGrade, hardenedGrade, canned = false }) {
   return (
-    <Card variant="elevated">
+    <Card>
       <div style={{ textAlign: "center" }}>
         <p
           style={{
-            fontSize: "0.75rem",
-            fontWeight: 700,
-            letterSpacing: "0.08em",
-            textTransform: "uppercase",
+            fontSize: "0.875rem",
             color: "var(--subtle)",
           }}
         >

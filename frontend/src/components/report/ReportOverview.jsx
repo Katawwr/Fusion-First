@@ -10,7 +10,7 @@ export default function ReportOverview({ result }) {
   return (
     <div className="flex flex-col gap-4">
       {result.demonstration && !example && <DemoBanner />}
-      <div className="flex items-center gap-5">
+      <div className="flex items-center justify-center gap-5">
         <GradeBadge grade={example ? "?" : result.overall_grade} size="lg" />
         <div>
           <h2 className="text-2xl font-bold text-app-text">{s.headline}</h2>

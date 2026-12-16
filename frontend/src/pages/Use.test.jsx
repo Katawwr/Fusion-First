@@ -1,6 +1,6 @@
 import React from "react";
 import { describe, expect, it } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import { HelmetProvider } from "react-helmet-async";
 import { MemoryRouter } from "react-router-dom";
 import Use from "./Use";
@@ -22,12 +22,14 @@ describe("Use page", () => {
   });
 
   it("renders every integration section with its commands", () => {
-    renderUse();
+    const { container } = renderUse();
+    const shown = [...container.querySelectorAll("pre")].map((p) => p.textContent);
     for (const section of content.sections) {
       expect(screen.getByRole("heading", { name: section.title })).toBeInTheDocument();
+      for (const step of section.steps) expect(shown).toContain(step.code);
     }
-    expect(screen.getByText(/fusion doctor/)).toBeInTheDocument();
-    expect(screen.getByText(/claude plugin install fusion@fusion-first/)).toBeInTheDocument();
+    expect(shown.join("\n")).toMatch(/fusion doctor/);
+    expect(shown.join("\n")).toMatch(/claude plugin install fusion@fusion-first/);
   });
 
   it("opens with running it locally, and names every target with its spec and cost", () => {
@@ -38,6 +40,20 @@ describe("Use page", () => {
     for (const t of content.targets) expect(specs).toContain(t.spec);
     expect(container.textContent).toMatch(/FUSION_ALLOW_API_SPEND=1/);
     expect(container.textContent).toMatch(/refuses cmd: targets/);
+  });
+
+  it("opens like every page: a centred title, a lead, then a link to each section", () => {
+    renderUse();
+    expect(screen.getByRole("link", { name: "demo scan" })).toHaveAttribute("href", "/scan");
+    const nav = within(screen.getByRole("navigation", { name: "On this page" })).getAllByRole("link");
+    expect(nav.map((a) => a.textContent)).toEqual(content.sections.map((s) => s.title));
+    for (const a of nav) expect(document.querySelector(a.getAttribute("href"))).not.toBeNull();
+  });
+
+  it("says which grader is used, and marks the recommended way in", () => {
+    const { container } = renderUse();
+    expect(container.textContent).toContain(content.grader.replaceAll("`", ""));
+    expect(screen.getByText("Recommended")).toBeInTheDocument();
   });
 
   it("lays targets out as name | spec, never run together", () => {

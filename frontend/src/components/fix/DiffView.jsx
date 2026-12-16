@@ -6,7 +6,7 @@ export default function DiffView({ original, guardBlock }) {
     <div
       style={{
         overflow: "hidden",
-        borderRadius: "0.85rem",
+        borderRadius: "0.5rem",
         border: "1px solid var(--border)",
         background: "var(--surface-2)",
       }}

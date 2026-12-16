@@ -1,53 +1,41 @@
 import React from "react";
 import content from "../../content/integrations.json";
-import { Code, Inline } from "./index";
+import { Code, Inline, LONG_CODE, Terms } from "./index";
 
 // Commands and spec strings come from integrations.json, which tests/test_docs_commands.py parses with
 // the real CLI.
 
+// A file to copy takes a column of its own beside the short commands.
 export function Steps({ steps }) {
-  return steps.map((step) => (
-    <div key={step.label}>
-      <p className="mb-1.5 text-sm text-app-muted">
-        <Inline text={step.label} />
-      </p>
-      <Code code={step.code} label={step.lang} />
-    </div>
-  ));
-}
-
-export function TargetsTable() {
   return (
-    <>
-      <dl className="deflist">
-        {content.targets.map((t) => (
-          <React.Fragment key={t.spec}>
-            <dt>{t.name}</dt>
-            <dd>
-              <code className="inline-code text-app-text">{t.spec}</code>
-              {t.note && (
-                <p className="mt-1 text-sm">
-                  <Inline text={t.note} />
-                </p>
-              )}
-            </dd>
-          </React.Fragment>
-        ))}
-      </dl>
-      <p className="table-note mt-5">
-        <Inline text={content.grader} />
-      </p>
-    </>
+    <div className={`steps steps--${steps.length > 3 ? 2 : steps.length}`}>
+      {steps.map((step) => (
+        <div key={step.label} className={step.code.split("\n").length > LONG_CODE ? "step--long" : undefined}>
+          <p className="step-label">
+            <Inline text={step.label} />
+          </p>
+          <Code code={step.code} label={step.lang} />
+        </div>
+      ))}
+    </div>
   );
 }
 
-// The first local step and the targets table (the overview's short form of /use#local).
-export default function RunLocally() {
-  const local = content.sections.find((s) => s.id === "local");
+// What a scan can be pointed at, each with its spec and what it needs.
+export function Targets() {
   return (
-    <div className="flex flex-col gap-5">
-      <Steps steps={local.steps.slice(0, 1)} />
-      <TargetsTable />
-    </div>
+    <Terms
+      items={content.targets.map((t) => ({
+        term: t.name,
+        text: (
+          <>
+            <code className="inline-code text-app-text">{t.spec}</code>
+            <p className="mt-2">
+              <Inline text={t.note} />
+            </p>
+          </>
+        ),
+      }))}
+    />
   );
 }

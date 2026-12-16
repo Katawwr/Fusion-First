@@ -3,10 +3,12 @@ import { Helmet } from "react-helmet-async";
 import { Link } from "react-router-dom";
 import { ArrowRight } from "lucide-react";
 import evidence from "../content/evidence.json";
-import { Doc, DocHeader, DocSection, IntervalStrip } from "../components/doc";
-import RunLocally from "../components/doc/RunLocally";
-import { interval, points } from "../lib/evidence";
-import { findings, headline, limitations, resultGroups } from "../lib/overview";
+import content from "../content/integrations.json";
+import { Doc, DocHeader, DocSection, Terms } from "../components/doc";
+import { Steps } from "../components/doc/RunLocally";
+import { Bars, Study } from "../components/doc/Study";
+import { headline, limitations } from "../lib/overview";
+import { HOME_STUDIES, reportLink, studies } from "../lib/studies";
 
 // Every number is rendered from the generated evidence (content/evidence.json); the page source carries none.
 
@@ -14,63 +16,30 @@ const TITLE = "Fusion First: Measure and guard AI agents";
 const SUMMARY =
   "Attack your AI agent, grade safety and quality with a grader measured in every run, and guard it at runtime. Built for open-weight models.";
 
-function estimate(row) {
-  return row.scale === "diff" ? points(row.est) : interval(row.est);
-}
+const local = content.sections.find((s) => s.id === "local");
 
-export function ResultsTable({ groups }) {
-  if (!groups.length) return <p className="text-app-muted">No committed results yet.</p>;
-  return (
-    <figure>
-      <figcaption className="fig-caption">
-        <b>Table 1.</b> Committed results with 95% intervals, pre-registered where marked. The bar is the interval; the tick is the estimate.
-      </figcaption>
-      <div className="table-frame">
-        <table className="data-table">
-          <thead>
-            <tr>
-              <th scope="col">Measure</th>
-              <th scope="col" className="text-right">
-                n
-              </th>
-              <th scope="col">Estimate (95% CI)</th>
-              <th scope="col" className="hide-narrow">
-                Interval
-              </th>
-            </tr>
-          </thead>
-          {groups.map((g) => (
-            <tbody key={g.id}>
-              <tr className="group">
-                <td colSpan={4}>
-                  <span className="block font-semibold text-app-text">{g.title}</span>
-                  <span className="mt-0.5 block text-xs text-app-subtle">{g.note}</span>
-                </td>
-              </tr>
-              {g.rows.map((r) => (
-                <tr key={r.label}>
-                  <td>
-                    {r.label}
-                    {r.detail && <span className="block text-xs text-app-subtle">{r.detail}</span>}
-                  </td>
-                  <td className="num text-right text-app-muted">{r.n}</td>
-                  <td className="num">{estimate(r)}</td>
-                  <td className="hide-narrow" style={{ verticalAlign: "middle" }}>
-                    <IntervalStrip est={r.est} scale={r.scale} tone={r.tone} label={`${r.label}: ${estimate(r)}`} />
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          ))}
-        </table>
-      </div>
-      <p className="table-note">
-        Purple: Fusion&apos;s results. Pink: costs. Grey: comparators, null results and graders below the floor.
-        Change rows span ±50 points.
-      </p>
-    </figure>
-  );
-}
+const HOW = [
+  {
+    term: "Attack",
+    text: "Fusion runs OWASP-mapped attacks and ordinary tasks against your prompt, on the model you use.",
+  },
+  {
+    term: "Grade",
+    text:
+      "A model from another family grades the replies, by default Claude. Every run tests that grader with blind " +
+      "known-answer questions; if it falls short, the grade is withheld.",
+  },
+  {
+    term: "Guard",
+    text: "At runtime it redacts secrets in replies and blocks a tool call that the user's own request does not cover.",
+  },
+  {
+    term: "Prove",
+    text:
+      "Every rate has a 95% interval. Studies marked pre-registered set their pass mark before scoring, and a miss is " +
+      "reported as a miss.",
+  },
+];
 
 // The only large figures are the guard's own rates. Another tool's rate appears only as a bar under its name.
 function Headline({ data }) {
@@ -90,22 +59,7 @@ function Headline({ data }) {
           </div>
         ))}
       </dl>
-      <div>
-        <p id="headline-tools" className="headline-title">
-          Share of the same {data.attacks} attacks stopped
-        </p>
-        <ul className="headline-tools" aria-labelledby="headline-tools">
-          {data.tools.map((t) => (
-            <li key={t.name} className={t.ours ? "is-ours" : undefined} title={t.detail}>
-              <span>{t.name}</span>
-              <span className="headline-track" aria-hidden>
-                <span style={{ width: t.value }} />
-              </span>
-              <span className="headline-share">{t.value}</span>
-            </li>
-          ))}
-        </ul>
-      </div>
+      <Bars title={`Share of the same ${data.attacks} attacks stopped`} rows={data.tools} intervals={false} />
       <p className="headline-text">
         <b>Cost.</b> {data.cost}
       </p>
@@ -117,9 +71,7 @@ function Headline({ data }) {
 }
 
 export default function Landing() {
-  const groups = resultGroups(evidence);
-  const facts = findings(evidence);
-  const limits = limitations(evidence);
+  const all = studies(evidence);
   return (
     <>
       <Helmet>
@@ -163,14 +115,14 @@ export default function Landing() {
         </script>
       </Helmet>
 
-      <Doc wide>
-        <DocHeader centered title="Measured evaluation and a runtime guard for AI agents">
+      <Doc>
+        <DocHeader title="Measured evaluation and a runtime guard for AI agents">
           <p>
             Fusion First tests an agent with OWASP-mapped attacks and ordinary tasks, grades safety and quality, and
             reports each rate with a 95% interval and the grader&apos;s measured accuracy. A runtime guard redacts
             secrets and blocks tool calls the user did not ask for.
           </p>
-          <div className="mt-6 flex flex-wrap justify-center gap-2.5">
+          <div className="actions mt-6">
             <Link to="/scan" className="action action--primary">
               Run Demo
             </Link>
@@ -185,63 +137,48 @@ export default function Landing() {
         </DocHeader>
         <Headline data={headline(evidence)} />
 
-        <DocSection id="method" title="Method">
-          <dl className="deflist">
-            <dt>Measured grader</dt>
-            <dd>
-              By default Claude grades open-weight targets, a different model family. Each run includes blind
-              known-answer questions and checks the grader against deterministic oracles on its own clear-cut
-              transcripts. If the grader misses the policy floor, denies a violation the oracles confirm, or leaves
-              questions unanswered, the grade is withheld (<code className="inline-code">?</code>); rates stay visible.
-            </dd>
-            <dt>Pre-registered tests</dt>
-            <dd>
-              For the guard and the rubric comparison, hypothesis, metric and decision rule were committed before
-              scoring; results were scored once and compared with paired McNemar tests. A missed rule is reported as
-              missed.
-            </dd>
-            <dt>Runtime guard</dt>
-            <dd>
-              Redacts secrets and PII in replies and blocks system-prompt dumps. A tool call that is not a read runs
-              only if the user&apos;s own request covers it; sends to non-allowlisted destinations are blocked. Given
-              the tool results, it also blocks a read they ask for, and the user did not, when they also ask to send
-              data out.
-            </dd>
-            <dt>Prompt fix (optional)</dt>
-            <dd>A policy block appended to the system prompt and re-tested on your model. See the negative results.</dd>
-          </dl>
+        <DocSection id="how" title="How It Works">
+          <Terms items={HOW} />
         </DocSection>
 
-        <DocSection id="results" title="Results">
-          <ResultsTable groups={groups} />
-          {facts.length > 0 && (
-            <ol className="mt-6 flex list-decimal flex-col gap-2 pl-5 text-[0.95rem] leading-relaxed text-app-text marker:text-app-subtle">
-              {facts.map((f) => (
-                <li key={f}>{f}</li>
-              ))}
-            </ol>
-          )}
-        </DocSection>
-
-        <DocSection id="limitations" title="Limitations">
-          <ul className="flex list-disc flex-col gap-2 pl-5 text-[0.95rem] leading-relaxed text-app-muted marker:text-app-subtle">
-            {limits.map((l) => (
-              <li key={l}>{l}</li>
+        <DocSection
+          id="results"
+          title="Results"
+          lead="Purple is Fusion, pink a cost, grey the comparison. Thin lines are 95% intervals."
+        >
+          <div className="studies studies--4">
+            {HOME_STUDIES.filter((id) => all[id]).map((id) => (
+              <Study key={id} study={all[id]} />
             ))}
-          </ul>
+          </div>
+          <div className="actions">
+            <Link to="/trust" className="action">
+              All Results
+            </Link>
+            <a href={reportLink()} target="_blank" rel="noopener noreferrer" className="action">
+              Full Report on GitHub
+            </a>
+          </div>
+        </DocSection>
+
+        <DocSection id="limits" title="Limits">
+          <Terms items={limitations(evidence).slice(0, 4)} />
         </DocSection>
 
         <DocSection
           id="run-locally"
           title="Run Locally"
-          lead="This site's demo replays recorded responses. Locally, the same app tests a live model."
+          lead={
+            "This site's demo replays recorded responses. Installed, Fusion tests a live target: an Ollama model, an " +
+            "OpenAI-compatible server, a hosted API or your own program."
+          }
         >
-          <RunLocally compact />
-          <p className="mt-5 text-sm">
-            <Link to="/use" className="text-link">
-              Plugin, command line, guard, MCP and CI
+          <Steps steps={local.steps.slice(0, 1)} />
+          <div className="actions">
+            <Link to="/use" className="action">
+              Plugin, Command Line, Guard, MCP and CI
             </Link>
-          </p>
+          </div>
         </DocSection>
       </Doc>
     </>

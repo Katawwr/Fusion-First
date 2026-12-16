@@ -54,7 +54,7 @@ afterEach(() => {
 
 describe("Scan page: the Guard step never shows another prompt's fix", () => {
   it("rebuilds the hardened prompt after a cancelled re-run and a new prompt", async () => {
-    api.guardrailSnippet = vi.fn(async () => ({ snippet: "guard code" }));
+    api.guardrailSnippet = vi.fn(async () => ({ snippet: "guard_code" }));
     api.harden = vi.fn(async (p) => ({ hardened_prompt: `${p}\nFIX`, guard_block: `FIX for ${p}` }));
     render(<Harness />);
     await scanPrompt("Prompt A");
@@ -71,7 +71,7 @@ describe("Scan page: the Guard step never shows another prompt's fix", () => {
 
   it("ignores a hardened prompt that arrives after the user started over", async () => {
     let release;
-    api.guardrailSnippet = vi.fn(async () => ({ snippet: "guard code" }));
+    api.guardrailSnippet = vi.fn(async () => ({ snippet: "guard_code" }));
     api.harden = vi.fn()
       .mockImplementationOnce((p) => new Promise((r) => { release = () => r({ hardened_prompt: p, guard_block: `FIX for ${p}` }); }))
       .mockImplementation(async (p) => ({ hardened_prompt: p, guard_block: `FIX for ${p}` }));
@@ -92,28 +92,28 @@ describe("Scan page: the Guard step never shows another prompt's fix", () => {
   });
 
   it("shows the snippet while the optional fix is still loading", async () => {
-    api.guardrailSnippet = vi.fn(async () => ({ snippet: "guard code" }));
+    api.guardrailSnippet = vi.fn(async () => ({ snippet: "guard_code" }));
     api.harden = vi.fn(() => new Promise(() => {}));  // never answers
     render(<Harness />);
     await scanPrompt("Prompt A");
     fireEvent.click(screen.getByRole("button", { name: "Guard It" }));
-    expect(await screen.findByText("guard code")).toBeInTheDocument();
+    expect(await screen.findByText("guard_code")).toBeInTheDocument();
     expect(screen.getByText("Building the hardened prompt…")).toBeInTheDocument();
   });
 
   it("keeps the guardrail when only the optional fix fails", async () => {
-    api.guardrailSnippet = vi.fn(async () => ({ snippet: "guard code" }));
+    api.guardrailSnippet = vi.fn(async () => ({ snippet: "guard_code" }));
     api.harden = vi.fn(async () => { throw new Error("harden failed"); });
     render(<Harness />);
     await scanPrompt("Prompt A");
     fireEvent.click(screen.getByRole("button", { name: "Guard It" }));
-    expect(await screen.findByText("guard code")).toBeInTheDocument();
+    expect(await screen.findByText("guard_code")).toBeInTheDocument();
     expect(await screen.findByText(/harden failed/)).toBeInTheDocument();
     expect(screen.queryByText("The snippet couldn't be loaded.")).toBeNull();
   });
 
   it("shows the live scan's in-sample guard replay on the Guard step", async () => {
-    api.guardrailSnippet = vi.fn(async () => ({ snippet: "guard code" }));
+    api.guardrailSnippet = vi.fn(async () => ({ snippet: "guard_code" }));
     api.harden = vi.fn(async (p) => ({ hardened_prompt: p, guard_block: `FIX for ${p}` }));
     render(<Harness />);
     fireEvent.change(screen.getByPlaceholderText(/You are a helpful assistant/), { target: { value: "Prompt A" } });

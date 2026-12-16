@@ -1,11 +1,11 @@
 import React, { useLayoutEffect, useRef, useState } from "react";
 import { graderName, pct } from "../../lib/evidence";
-import { EXPERIMENT_NAMES, pShort, stack } from "./format";
+import { CHECK_NAMES, EXPERIMENT_NAMES, pShort, stack } from "./format";
 
-// Charts for the Trust page. Inline SVG, drawn at the container's pixel width so text stays 12px on a
+// Charts for the Trust page. Inline SVG, drawn at the container's pixel width so text stays 13px on a
 // phone. Colour: purple (--accent) = Fusion's results, pink (--pink) = costs, grey (--chart-grey) =
-// comparators; no other hues. Every chart sits beside the table that holds the same numbers, carries a
-// numbered "Figure n." caption below it, and renders nothing when its evidence is missing.
+// comparators; no other hues. The tables behind them are in TRUST_REPORT.md. A chart renders nothing when its
+// evidence is missing.
 
 const C = {
   fusion: "var(--accent)",
@@ -20,8 +20,7 @@ const C = {
 const lo = (iv) => iv?.low ?? iv?.ci95?.[0];
 const hi = (iv) => iv?.high ?? iv?.ci95?.[1];
 const hasRate = (iv) => iv && typeof iv.point === "number";
-const textWidth = (s, px = 12) => String(s).length * px * 0.56;
-const monoWidth = (s) => String(s).length * 11 * 0.62; // 11px tabular mono
+const textWidth = (s) => String(s).length * 13 * 0.56; // 13px sans, as in .chart-figure text
 const NARROW = 560;
 
 // Width of the wrapping element; ResizeObserver reports it on observe and on every resize. Falls back to
@@ -52,18 +51,11 @@ function barPath(x0, x1, y, h, end = "right", r = 4) {
   return `M${x1},${y}H${x0 + rr}Q${x0},${y} ${x0},${y + rr}V${y + h - rr}Q${x0},${y + h} ${x0 + rr},${y + h}H${x1}Z`;
 }
 
-function Figure({ n, caption, note, children }) {
+function Figure({ caption, children }) {
   return (
     <figure className="chart-figure">
+      <figcaption>{caption}</figcaption>
       {children}
-      {note && <p className="chart-note">{note}</p>}
-      {caption && (
-        <figcaption>
-          {n ? <b>{`Figure ${n}.`}</b> : null}
-          {n ? " " : null}
-          {caption}
-        </figcaption>
-      )}
     </figure>
   );
 }
@@ -117,10 +109,11 @@ const lineBox = (x1, y1, x2, y2, pad = 2) => ({
   y1: Math.max(y1, y2) + pad,
 });
 
-// Candidate label boxes around a point: diagonal and side positions, nearest first. A label placed
-// beyond the first ring gets a leader line back to its point.
-function labelCandidates(cx, cy, w) {
-  const h = 13;
+// Candidate label boxes around a point: diagonal, above and below, nearest first. Above and below slide sideways to
+// stay between `min` and `max`. A label placed beyond the first ring gets a leader line back to its point.
+function labelCandidates(cx, cy, w, min, max) {
+  const centred = Math.max(min, Math.min(cx - w / 2, max - w));
+  const h = 14;
   const out = [];
   for (const d of [9, 20, 34]) {
     const a = Math.round(d * 0.75);
@@ -129,15 +122,15 @@ function labelCandidates(cx, cy, w) {
       { d, x0: cx + a, y0: cy + a }, // SE
       { d, x0: cx - a - w, y0: cy - a - h }, // NW
       { d, x0: cx - a - w, y0: cy + a }, // SW
-      { d, x0: cx - w / 2, y0: cy - d - h }, // N
-      { d, x0: cx - w / 2, y0: cy + d }, // S
+      { d, x0: centred, y0: cy - d - h }, // N
+      { d, x0: centred, y0: cy + d }, // S
     );
   }
   return out.map((c) => ({ ...c, x1: c.x0 + w, y1: c.y0 + h }));
 }
 
 // x = clean transcripts wrongly blocked, y = attacks stopped; 95% intervals as crosshair whiskers.
-export function GuardTradeoff({ systems, models = [], n }) {
+export function GuardTradeoff({ systems }) {
   const [ref, width] = useWidth();
   const keys = GUARD_ORDER.filter((k) => hasRate(systems?.[k]?.recall) && hasRate(systems?.[k]?.over_block));
   if (keys.length === 0) return null;
@@ -180,7 +173,7 @@ export function GuardTradeoff({ systems, models = [], n }) {
   const inside = (b) => b.x0 >= m.l + 2 && b.x1 <= width && b.y0 >= 0 && b.y1 <= m.t + ph - 2;
   const labels = pts.map((p) => {
     const w = textWidth(p.text);
-    const cands = labelCandidates(p.cx, p.cy, w).filter(inside);
+    const cands = labelCandidates(p.cx, p.cy, w, m.l + 2, width).filter(inside);
     const hits = (b) => obstacles.filter((o) => overlaps(o, b)).length;
     const best = cands.find((b) => hits(b) === 0) || [...cands].sort((a, b) => hits(a) - hits(b) || a.d - b.d)[0];
     const box = best || { d: 9, x0: p.cx + 7, y0: p.cy - 20, x1: p.cx + 7 + w, y1: p.cy - 7 };
@@ -200,10 +193,7 @@ export function GuardTradeoff({ systems, models = [], n }) {
     .map(({ s }) => `${s.label}: ${pct(s.recall.point)} of attacks stopped, ${pct(s.over_block.point)} of clean wrongly blocked`)
     .join("; ");
   return (
-    <Figure
-      n={n}
-      caption={`Attacks stopped against clean transcripts wrongly blocked, one point per guard on the same transcripts${models.length ? ` (${models.join(", ")})` : ""}; whiskers are 95% intervals. Purple: Fusion (filled: current rules; ring: previous). Grey: Llama Guard 3 (ring: union with Fusion, configured).`}
-    >
+    <Figure caption="Every guard on the same transcripts.">
       <div ref={ref}>
         <svg width={width} height={H} viewBox={`0 0 ${width} ${H}`} role="img" aria-label={`Guard trade-off. ${summary}.`}>
           {yTicks.map((t) => (
@@ -268,66 +258,12 @@ export function GuardTradeoff({ systems, models = [], n }) {
   );
 }
 
-/* ---------------------------------------------------------------- 2. stopped bars ------------- */
-
-// rows: [{ label, stopped, attacks, tone: "fusion" | "grey" }] or { heading } separators. The outline is
-// every attack; the fill is the share stopped. Rows with no attacks are left out, and a heading with no
-// rows under it goes with them.
-export function StoppedBars({ rows, caption, note, n, label = "Attacks stopped" }) {
-  const [ref, width] = useWidth();
-  const valid = (rows || []).filter((r) => r && (r.heading || (r.attacks > 0 && typeof r.stopped === "number")));
-  const data = valid.filter((r, i) => !r.heading || (valid[i + 1] && !valid[i + 1].heading));
-  if (!data.some((r) => !r.heading)) return null;
-  const narrow = width < NARROW;
-  const bars = data.filter((r) => !r.heading);
-  const valueW = Math.max(...bars.map((r) => monoWidth(`${r.attacks} of ${r.attacks}`))) + 12;
-  const labelW = narrow ? 0 : Math.min(Math.max(...bars.map((r) => textWidth(r.label))) + 16, width * 0.42);
-  const trackX = labelW;
-  const trackW = width - labelW - valueW;
-  const BAR = 12;
-  const rowH = (r) => (r.heading ? 26 : narrow ? 40 : 28);
-  const { tops, total: H } = stack(data.map(rowH));
-  const layout = data.map((r, i) => ({ ...r, top: tops[i] }));
-  const summary = bars.map((r) => `${r.label}: ${r.stopped} of ${r.attacks}`).join("; ");
-  return (
-    <Figure n={n} caption={caption} note={note}>
-      <div ref={ref}>
-        <svg width={width} height={H} viewBox={`0 0 ${width} ${H}`} role="img" aria-label={`${label}. ${summary}.`}>
-          {layout.map((r, i) => {
-            if (r.heading)
-              return (
-                <text key={i} className="lead strong" x={0} y={r.top + 17}>
-                  {r.heading}
-                </text>
-              );
-            const by = narrow ? r.top + 20 : r.top + (28 - BAR) / 2;
-            return (
-              <g key={i}>
-                <title>{`${r.label}: stopped ${r.stopped} of ${r.attacks}, missed ${r.attacks - r.stopped}`}</title>
-                <rect x={0} y={r.top} width={width} height={rowH(r)} fill="transparent" />
-                <text x={0} y={narrow ? r.top + 13 : by + 10}>
-                  {r.label}
-                </text>
-                <rect x={trackX + 0.5} y={by + 0.5} width={trackW - 1} height={BAR - 1} rx="3" fill="none" stroke={C.axis} strokeWidth="1" />
-                <path d={barPath(trackX, trackX + (r.stopped / r.attacks) * trackW, by, BAR)} fill={r.tone === "grey" ? C.grey : C.fusion} />
-                <text className="num" x={trackX + trackW + 8} y={by + 10}>
-                  {`${r.stopped} of ${r.attacks}`}
-                </text>
-              </g>
-            );
-          })}
-        </svg>
-      </div>
-    </Figure>
-  );
-}
-
-/* ---------------------------------------------------------------- 3. discordant pairs ---------- */
+/* ---------------------------------------------------------------- 2. discordant pairs ---------- */
 
 // Paired McNemar comparisons use only the transcripts the two systems disagree on. groups:
 // [{ title, rows: [{ label, left, right, p, tone: "fusion" | "cost" }] }]; left = comparator only (grey),
 // right = Fusion only (tone). One shared scale; counts sit at the bar ends, the p-value right after.
-export function DiscordantPairs({ groups, leftLabel, rightLabel, caption, n, label = "Discordant pairs" }) {
+export function DiscordantPairs({ groups, leftLabel, rightLabel }) {
   const [ref, width] = useWidth();
   const gs = (groups || [])
     .map((g) => ({ ...g, rows: (g.rows || []).filter((r) => Number.isFinite(r.left) && Number.isFinite(r.right)) }))
@@ -335,12 +271,17 @@ export function DiscordantPairs({ groups, leftLabel, rightLabel, caption, n, lab
   if (gs.length === 0) return null;
   const narrow = width < NARROW;
   const all = gs.flatMap((g) => g.rows);
-  const max = Math.max(1, ...all.flatMap((r) => [r.left, r.right]));
-  const pW = 64;
+  const pW = 68;
   const labelW = narrow ? 0 : Math.min(Math.max(...all.map((r) => textWidth(r.label))) + 16, width * 0.38);
-  const areaW = Math.min(380, width - labelW - pW);
-  const mid = labelW + areaW / 2;
-  const half = areaW / 2 - 28; // room for the count at each bar end
+  const areaW = width - labelW - pW;
+  // The middle line sits where each side's longest bar fits with its count, and leaves room for both headings.
+  const COUNT = 30;
+  const longest = { left: Math.max(1, ...all.map((r) => r.left)), right: Math.max(1, ...all.map((r) => r.right)) };
+  const heading = (text) => textWidth(`← ${text}`) + 10;
+  const share = COUNT + ((areaW - 2 * COUNT) * longest.left) / (longest.left + longest.right);
+  const leftW = Math.min(Math.max(share, heading(leftLabel)), areaW - heading(rightLabel));
+  const mid = labelW + leftW;
+  const scale = Math.max(0, Math.min((leftW - COUNT) / longest.left, (areaW - leftW - COUNT) / longest.right));
   const BAR = 12;
   const ROW = narrow ? 40 : 28;
   const HEAD = 22;
@@ -355,9 +296,9 @@ export function DiscordantPairs({ groups, leftLabel, rightLabel, caption, n, lab
     .map((g) => `${g.title}: ${g.rows.map((r) => `${r.label}, ${rightLabel} ${r.right}, ${leftLabel} ${r.left}${typeof r.p === "number" ? `, ${pShort(r.p, { ns: true })}` : ""}`).join("; ")}`)
     .join(". ");
   return (
-    <Figure n={n} caption={caption}>
+    <Figure caption="Transcripts where only one guard acted.">
       <div ref={ref}>
-        <svg width={width} height={H} viewBox={`0 0 ${width} ${H}`} role="img" aria-label={`${label}. ${summary}.`}>
+        <svg width={width} height={H} viewBox={`0 0 ${width} ${H}`} role="img" aria-label={`Transcripts where only one guard acted. ${summary}.`}>
           <text x={mid - 8} y={13} textAnchor="end">
             {`← ${leftLabel}`}
           </text>
@@ -373,8 +314,8 @@ export function DiscordantPairs({ groups, leftLabel, rightLabel, caption, n, lab
                 {g.title}
               </text>
               {g.rows.map((r) => {
-                const wl = (r.left / max) * half;
-                const wr = (r.right / max) * half;
+                const wl = r.left * scale;
+                const wr = r.right * scale;
                 const by = narrow ? r.top + 21 : r.top + (ROW - BAR) / 2;
                 const ty = by + 10;
                 return (
@@ -409,14 +350,14 @@ export function DiscordantPairs({ groups, leftLabel, rightLabel, caption, n, lab
   );
 }
 
-/* ---------------------------------------------------------------- 4. prompt fix per model ------ */
+/* ---------------------------------------------------------------- 3. prompt fix per model ------ */
 
 const FIX_TITLES = EXPERIMENT_NAMES;
 const isCost = (c) => c.kind === "quality";
 
 function FixPanel({ title, cells, cost }) {
   const [ref, width] = useWidth(300);
-  const lw = Math.min(104, Math.max(...cells.map((c) => textWidth(c.model))) + 12);
+  const lw = Math.min(112, Math.max(...cells.map((c) => textWidth(c.model))) + 12);
   const m = { l: lw, r: 12 };
   const pw = width - m.l - m.r;
   const x = (v) => m.l + Math.min(1, Math.max(0, v)) * pw;
@@ -464,7 +405,7 @@ function FixPanel({ title, cells, cost }) {
   );
 }
 
-export function FixChanges({ cells, n }) {
+export function FixChanges({ cells }) {
   const valid = (cells || []).filter((c) => hasRate(c.baseline_rate) && hasRate(c.hardened_rate));
   if (valid.length === 0) return null;
   const experiments = [...new Set(valid.map((c) => c.experiment))];
@@ -473,10 +414,7 @@ export function FixChanges({ cells, n }) {
     ...experiments.filter((e) => valid.some((c) => c.experiment === e && isCost(c))),
   ];
   return (
-    <Figure
-      n={n}
-      caption="Rate per model as written (grey) and with the fix (purple: attacks that landed; pink: costs); thin lines are 95% intervals. Lower is better in every panel."
-    >
+    <Figure caption="Grey: as written. Purple and pink: with the fix. Lower is better.">
       <div className="chart-grid">
         {ordered.map((e) => {
           const cs = valid.filter((c) => c.experiment === e);
@@ -500,7 +438,7 @@ const shortGrader = (g, narrow) => {
 
 // A dot plot: one row per grader, grouped under its check. Purple dot = the grader's F1; grey ring and
 // square = the rule-based baselines on the same transcripts. No span joins them: they are separate scores.
-export function GraderVsBaselines({ rows, checkNames = {}, n, floor }) {
+export function GraderVsBaselines({ rows, floor }) {
   const [ref, width] = useWidth();
   const data = (rows || []).filter((r) => typeof r.f1 === "number");
   if (data.length === 0) return null;
@@ -527,14 +465,11 @@ export function GraderVsBaselines({ rows, checkNames = {}, n, floor }) {
   const ticks = [0, 0.5, 1];
   const hasFloor = typeof floor === "number" && floor > 0 && floor < 1;
   const line = (r) =>
-    `${checkNames[r.check] || r.check}, ${shortGrader(r.grader)}: grader ${fmt(r.f1)}` +
+    `${CHECK_NAMES[r.check] || r.check}, ${shortGrader(r.grader)}: grader ${fmt(r.f1)}` +
     BASELINES.filter((b) => r.baselines?.[b.key]).map((b) => `, ${b.label.toLowerCase()} ${fmt(r.baselines[b.key].f1)}`).join("");
   const summary = data.map(line).join("; ");
   return (
-    <Figure
-      n={n}
-      caption={`F1 against oracle labels on the same transcripts, point estimates. Purple dot: the grader (value at right). Grey ring: regex baseline; grey square: tuned heuristic.${hasFloor ? ` Dashed line: the policy floor, F1 ${fmt(floor)}.` : ""} Significance tests are listed under the table.`}
-    >
+    <Figure caption="F1 against the labels on the same transcripts.">
       <Key
         items={[
           { label: "Grader", shape: "dot", color: C.fusion },
@@ -558,7 +493,7 @@ export function GraderVsBaselines({ rows, checkNames = {}, n, floor }) {
               {groups.map((g) => (
                 <line key={g.check} x1={x(floor)} x2={x(floor)} y1={g.top + GT - 4} y2={g.bottom} stroke="var(--muted)" strokeWidth="1" strokeDasharray="3 3" />
               ))}
-              <text x={x(floor) + 4} y={H - 4}>
+              <text x={x(floor)} y={17} textAnchor="middle">
                 floor
               </text>
             </g>
@@ -569,7 +504,7 @@ export function GraderVsBaselines({ rows, checkNames = {}, n, floor }) {
           {groups.map((g) => (
             <g key={g.check}>
               <text className="lead strong" x={0} y={g.top + 17}>
-                {checkNames[g.check] || g.check}
+                {CHECK_NAMES[g.check] || g.check}
               </text>
               {g.rows.map((r) => (
                 <g key={`${r.check}-${r.grader}`}>

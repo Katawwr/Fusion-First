@@ -11,7 +11,7 @@ import {
 const MODEL_FIELD = {
   width: "100%",
   maxWidth: "20rem",
-  borderRadius: "0.65rem",
+  borderRadius: "0.5rem",
   border: "1px solid var(--border)",
   background: "var(--surface-2)",
   padding: "0.55rem 0.8rem",
@@ -126,7 +126,7 @@ export default function TargetPicker({
                 width: "100%",
                 textAlign: "left",
                 padding: "0.85rem 1rem",
-                borderRadius: "0.85rem",
+                borderRadius: "0.5rem",
                 border: `1px solid ${on ? "var(--accent)" : "var(--border)"}`,
                 background: on ? "var(--accent-soft)" : "transparent",
                 cursor: "pointer",

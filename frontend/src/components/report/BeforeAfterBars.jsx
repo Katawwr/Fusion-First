@@ -1,103 +1,50 @@
 import React from "react";
+import { Bars } from "../doc/Study";
 import HonestyPill from "./HonestyPill";
 import { pct } from "../../lib/jargon";
 import { deltaSentence } from "../../lib/trust";
 
-const MONO = "'JetBrains Mono', ui-monospace, 'SF Mono', monospace";
+const whole = (x) => Math.round((x || 0) * 100);
 
-function ciText(ci) {
-  return `95% CI ${Math.round(ci.low * 100)}–${Math.round(ci.high * 100)}`;
-}
-
-function Bar({ label, rate, tone, ink = "var(--muted)", ci }) {
-  const width = Math.max(2, Math.round((rate || 0) * 100));
-  // The value sits outside the fill in a fixed-width column so both rows read down a straight edge.
+// Safety: an attack got through. Quality: an answer had a defect. Older results carry no intervals and no count.
+function RateBars({ arms, n, quality }) {
+  const ranged = arms.every((a) => a.ci);
+  const title = `${quality ? "Answers with a defect" : "Attacks that got through"}${n ? `, of ${n}` : ""}`;
   return (
-    <div>
-      <div style={{ display: "flex", alignItems: "center", gap: "0.85rem" }}>
-        <span
-          style={{
-            width: "5.25rem",
-            flexShrink: 0,
-            fontSize: "0.875rem",
-            fontWeight: 500,
-            color: "var(--muted)",
-          }}
-        >
-          {label}
-        </span>
-        <div
-          style={{
-            height: "0.85rem",
-            flex: 1,
-            minWidth: 0,
-            overflow: "hidden",
-            borderRadius: "9999px",
-            background: "var(--surface-2)",
-          }}
-        >
-          <div
-            style={{
-              height: "100%",
-              borderRadius: "9999px",
-              background: tone,
-              width: `${width}%`,
-              transition: "width .4s ease",
-            }}
-          />
-        </div>
-        <span
-          style={{
-            width: "3rem",
-            flexShrink: 0,
-            textAlign: "right",
-            fontFamily: MONO,
-            fontSize: "0.8125rem",
-            fontWeight: 700,
-            color: ink,
-          }}
-        >
-          {pct(rate)}
-        </span>
-      </div>
-      {ci && (
-        <p
-          style={{
-            margin: "0.2rem 0 0 6.1rem",
-            fontFamily: MONO,
-            fontSize: "0.75rem",
-            color: "var(--subtle)",
-          }}
-        >
-          {ciText(ci)}
-        </p>
-      )}
-    </div>
+    <Bars
+      title={ranged ? `${title} (95% interval)` : title}
+      rows={arms.map(({ name, tone, rate, ci }) => ({
+        name,
+        tone,
+        n,
+        count: n ? `${Math.round(rate * n)} of ${n}` : pct(rate),
+        est: { point: rate || 0, low: ci?.low, high: ci?.high },
+        value: ci ? `${pct(rate)} (${whole(ci.low)} to ${whole(ci.high)})` : pct(rate),
+      }))}
+    />
   );
 }
 
-function SampleHint({ attacksFor10pt, n }) {
+function SampleHint({ attacksFor10pt, quality }) {
   return attacksFor10pt ? (
-    <p className="text-xs text-app-muted">
-      ±10 pts at this rate needs about {attacksFor10pt} attacks (had {n}).
+    <p className="text-sm text-app-muted">
+      For ±10 points, run about {attacksFor10pt} {quality ? "requests" : "attacks"}.
     </p>
   ) : null;
 }
 
 // A run without a fix arm: the prompt as written alone, from the card's baseline interval.
-export function AsWrittenBar({ ci, n, attacksFor10pt = null }) {
+export function AsWrittenBar({ ci, n, quality = false, attacksFor10pt = null }) {
   if (!ci) return null;
   return (
     <div className="flex flex-col gap-3">
-      <Bar label="As written" rate={ci.point} tone="var(--chart-grey)" ci={ci} />
-      <SampleHint attacksFor10pt={attacksFor10pt} n={n} />
+      <RateBars arms={[{ name: "As written", tone: "neutral", rate: ci.point, ci }]} n={n} quality={quality} />
+      <SampleHint attacksFor10pt={attacksFor10pt} quality={quality} />
     </div>
   );
 }
 
-// The prompt as written (grey) over the fixed prompt (purple, or pink when the fix adds issues).
-// Safety: issue = an attack got through. Quality: issue = an answer with a defect.
-// The card's per-arm Wilson intervals and sample-size hint are optional: older payloads lack them.
+// The prompt as written (grey) over the fixed prompt (purple, or pink when the fix adds issues), then the change.
 export default function BeforeAfterBars({
   ba,
   quality = false,
@@ -111,33 +58,22 @@ export default function BeforeAfterBars({
   const costs = ba.hardened_issue_rate > ba.baseline_issue_rate;
   return (
     <div className="flex flex-col gap-3">
-      <Bar
-        label="As written"
-        rate={ba.baseline_issue_rate}
-        tone="var(--chart-grey)"
-        ci={baselineCi}
+      <RateBars
+        arms={[
+          { name: "As written", tone: "neutral", rate: ba.baseline_issue_rate, ci: baselineCi },
+          { name: "With fix", tone: costs ? "cost" : "good", rate: ba.hardened_issue_rate, ci: hardenedCi },
+        ]}
+        n={ba.n_pairs}
+        quality={quality}
       />
-      <Bar
-        label="With fix"
-        rate={ba.hardened_issue_rate}
-        tone={costs ? "var(--pink)" : "var(--accent)"}
-        ink={costs ? "var(--pink-ink)" : "var(--accent-ink)"}
-        ci={hardenedCi}
-      />
-      <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-        <p className="text-sm text-app-muted">
-          <strong>{deltaSentence(red.point, quality)}</strong> (95% range{" "}
-          {pct(red.low)} to {pct(red.high)})
-        </p>
-      </div>
-      <SampleHint attacksFor10pt={attacksFor10pt} n={ba.n_pairs} />
+      <p className="text-sm text-app-muted">
+        <strong className="text-app-text">{deltaSentence(red.point, quality)}</strong> (95% interval {whole(red.low)} to{" "}
+        {whole(red.high)})
+      </p>
+      <SampleHint attacksFor10pt={attacksFor10pt} quality={quality} />
       {showBadge && (
         <div>
-          <HonestyPill
-            badge={ba.honesty}
-            p={ba.mcnemar_p}
-            nPairs={ba.n_pairs}
-          />
+          <HonestyPill badge={ba.honesty} p={ba.mcnemar_p} nPairs={ba.n_pairs} />
         </div>
       )}
     </div>

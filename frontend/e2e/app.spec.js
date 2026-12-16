@@ -14,12 +14,13 @@ function watchErrors(page) {
 }
 
 test.describe("desktop", () => {
-  test("the overview shows the results table and leads to the scan", async ({ page }) => {
+  test("the overview shows its results and limits and leads to the scan", async ({ page }) => {
     const errors = watchErrors(page);
     await page.goto("/");
     await expect(page).toHaveTitle(/Fusion First/);
-    await expect(page.getByText("Table 1.")).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Limitations" })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Guard vs Llama Guard 3" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Limits" })).toBeVisible();
+    await expect(page.getByRole("table")).toHaveCount(0);
     await page.getByRole("link", { name: "Run Demo", exact: true }).click();
     await expect(page).toHaveURL(/\/scan$/);
     expect(errors).toEqual([]);
@@ -51,7 +52,7 @@ test.describe("desktop", () => {
     await expect(page.getByRole("heading", { name: "Runtime guard" })).toBeVisible();
     await expect(page.getByText(/guard_tool_call/).first()).toBeVisible();
     // The in-sample replay runs on live scans only: demo replies are canned.
-    await expect(page.getByText(/in-sample replay needs a live scan/)).toBeVisible();
+    await expect(page.getByText(/^A live scan also replays its own attacks/)).toBeVisible();
     await page.getByRole("button", { name: "Before/After" }).click();
     // The fix's before/after: the demo's is labelled an example, never a measurement.
     await expect(page.getByText(/Paired measurement on your model/)).toHaveCount(0);
@@ -108,8 +109,12 @@ test.describe("desktop", () => {
     const errors = watchErrors(page);
     await page.goto("/trust");
     await expect(page.getByRole("heading", { name: "How far to trust Fusion" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: /Rubric grading vs one plain question/ })).toBeVisible();
-    await expect(page.getByRole("cell", { name: "Given the tool results", exact: true })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Rubric vs one plain question" })).toBeVisible();
+    await expect(page.getByRole("img", { name: /^Guard trade-off/ })).toBeVisible();
+    await expect(page.getByRole("table")).toHaveCount(0);
+    // a section link lands on its section, clear of the header
+    await page.getByRole("navigation", { name: "On this page" }).getByRole("link", { name: "Limits" }).click();
+    await expect(page.getByRole("heading", { name: "Limits" })).toBeInViewport();
     expect(errors).toEqual([]);
   });
 

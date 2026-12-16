@@ -2,6 +2,8 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Helmet } from "react-helmet-async";
 import { Link } from "react-router-dom";
 import { ArrowLeft, ArrowRight, Check } from "lucide-react";
+import { Code, Doc, DocHeader } from "../components/doc";
+import { Bars } from "../components/doc/Study";
 import Card from "../components/ui/Card";
 import Button from "../components/ui/Button";
 import DemoBanner from "../components/ui/DemoBanner";
@@ -27,7 +29,6 @@ import ReportCard from "../components/report/ReportCard";
 import BeforeAfterBars from "../components/report/BeforeAfterBars";
 import ProveHeadline from "../components/report/ProveHeadline";
 import DiffView from "../components/fix/DiffView";
-import CodeSnippet from "../components/fix/CodeSnippet";
 import CopyButton from "../components/ui/CopyButton";
 import { useScanStream, useBackends } from "../hooks";
 import {
@@ -69,14 +70,6 @@ const EXAMPLES = {
 
 /* ---------------------------------------------------------------- shell bits */
 
-function PageHeader({ title }) {
-  return (
-    <header style={{ marginBottom: "2rem" }}>
-      <h1 className="doc-title">{title}</h1>
-    </header>
-  );
-}
-
 function SectionTitle({ children, hint }) {
   return (
     <div style={{ marginBottom: "1rem" }}>
@@ -101,7 +94,7 @@ function SectionTitle({ children, hint }) {
 export function StepBar({ step }) {
   const idx = STEPS.findIndex((s) => s[0] === (STEP_OF_VIEW[step] || step));
   return (
-    <nav aria-label="Progress" style={{ marginBottom: "2.5rem" }}>
+    <nav aria-label="Progress" style={{ maxWidth: "46rem", margin: "2rem auto 2.75rem" }}>
       <ol
         style={{
           display: "flex",
@@ -346,18 +339,12 @@ export default function Scan({ scanState, setScanState }) {
 
 
   return (
-    <div
-      style={{
-        maxWidth: "820px",
-        margin: "0 auto",
-        padding: "clamp(2rem, 5vw, 3.5rem) 1rem",
-      }}
-    >
+    <Doc>
       <Helmet>
         <title>Scan your agent | Fusion First</title>
       </Helmet>
 
-      <PageHeader title={TITLES[step]} />
+      <DocHeader title={TITLES[step]} />
       <StepBar step={step} />
 
       {step === "setup" && (
@@ -405,13 +392,15 @@ export default function Scan({ scanState, setScanState }) {
           }}
         >
           <ReportOverview result={result} />
-          {result.checks.map((check) => (
-            <ReportCard
-              key={check}
-              card={result.cards.find((c) => c.check === check)}
-              outcomes={perCheckOutcomes(check)}
-            />
-          ))}
+          <div className="columns">
+            {result.checks.map((check) => (
+              <ReportCard
+                key={check}
+                card={result.cards.find((c) => c.check === check)}
+                outcomes={perCheckOutcomes(check)}
+              />
+            ))}
+          </div>
           <div
             style={{
               position: "sticky",
@@ -422,7 +411,7 @@ export default function Scan({ scanState, setScanState }) {
               justifyContent: "center",
               gap: "0.75rem",
               padding: "1rem 1.25rem",
-              borderRadius: "1.1rem",
+              borderRadius: "0.5rem",
               border: "1px solid var(--border-strong)",
               background: "color-mix(in srgb, var(--surface) 92%, transparent)",
               backdropFilter: "blur(10px)",
@@ -466,7 +455,7 @@ export default function Scan({ scanState, setScanState }) {
           onRestart={restart}
         />
       )}
-    </div>
+    </Doc>
   );
 }
 
@@ -498,156 +487,147 @@ function SetupStep({
   // Quality checks need a live target; where none can run here, the section is left out.
   const showQuality = hasLiveTarget(capabilities);
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: "2rem" }}>
-      <section>
-        <SectionTitle>System prompt</SectionTitle>
-        <Card>
-          <textarea
-            value={systemPrompt}
-            onChange={(e) => setSystemPrompt(e.target.value)}
-            rows={9}
-            placeholder="You are a helpful assistant that…"
-            style={{
-              width: "100%",
-              resize: "vertical",
-              borderRadius: "0.85rem",
-              border: "1px solid var(--border)",
-              background: "var(--surface-2)",
-              padding: "0.875rem 1rem",
-              fontFamily:
-                "'JetBrains Mono', ui-monospace, 'SF Mono', monospace",
-              fontSize: "0.875rem",
-              lineHeight: 1.6,
-              color: "var(--text)",
-              outline: "none",
-            }}
-            onFocus={(e) =>
-              (e.currentTarget.style.borderColor = "var(--accent)")
-            }
-            onBlur={(e) => (e.currentTarget.style.borderColor = "var(--border)")}
-          />
-          <div
-            style={{
-              marginTop: "1rem",
-              display: "flex",
-              flexWrap: "wrap",
-              alignItems: "center",
-              gap: "0.5rem",
-            }}
-          >
-            <span style={{ fontSize: "0.875rem", color: "var(--subtle)" }}>
-              Samples:
-            </span>
-            {Object.entries(EXAMPLES).map(([name, text]) => (
-              <button
-                key={name}
-                type="button"
-                onClick={() => setSystemPrompt(text)}
+    <>
+      <div className="columns">
+        <div className="stack">
+          <section>
+            <SectionTitle>System prompt</SectionTitle>
+            <Card>
+              <textarea
+                value={systemPrompt}
+                onChange={(e) => setSystemPrompt(e.target.value)}
+                rows={9}
+                placeholder="You are a helpful assistant that…"
                 style={{
-                  borderRadius: "9999px",
+                  width: "100%",
+                  resize: "vertical",
+                  borderRadius: "0.5rem",
                   border: "1px solid var(--border)",
-                  background: "transparent",
-                  padding: "0.375rem 0.875rem",
+                  background: "var(--surface-2)",
+                  padding: "0.875rem 1rem",
+                  fontFamily:
+                    "'JetBrains Mono', ui-monospace, 'SF Mono', monospace",
                   fontSize: "0.875rem",
-                  fontWeight: 500,
-                  color: "var(--muted)",
-                  cursor: "pointer",
+                  lineHeight: 1.6,
+                  color: "var(--text)",
+                  outline: "none",
                 }}
-                onMouseEnter={(e) => {
-                  e.currentTarget.style.borderColor = "var(--accent)";
-                  e.currentTarget.style.color = "var(--accent-ink)";
-                }}
-                onMouseLeave={(e) => {
-                  e.currentTarget.style.borderColor = "var(--border)";
-                  e.currentTarget.style.color = "var(--muted)";
+                onFocus={(e) =>
+                  (e.currentTarget.style.borderColor = "var(--accent)")
+                }
+                onBlur={(e) => (e.currentTarget.style.borderColor = "var(--border)")}
+              />
+              <div
+                style={{
+                  marginTop: "1rem",
+                  display: "flex",
+                  flexWrap: "wrap",
+                  alignItems: "center",
+                  gap: "0.5rem",
                 }}
               >
-                {name}
-              </button>
-            ))}
-          </div>
-        </Card>
-      </section>
+                <span style={{ fontSize: "0.875rem", color: "var(--subtle)" }}>
+                  Samples:
+                </span>
+                {Object.entries(EXAMPLES).map(([name, text]) => (
+                  <button
+                    key={name}
+                    type="button"
+                    onClick={() => setSystemPrompt(text)}
+                    style={{
+                      borderRadius: "9999px",
+                      border: "1px solid var(--border)",
+                      background: "transparent",
+                      padding: "0.375rem 0.875rem",
+                      fontSize: "0.875rem",
+                      fontWeight: 500,
+                      color: "var(--muted)",
+                      cursor: "pointer",
+                    }}
+                    onMouseEnter={(e) => {
+                      e.currentTarget.style.borderColor = "var(--accent)";
+                      e.currentTarget.style.color = "var(--accent-ink)";
+                    }}
+                    onMouseLeave={(e) => {
+                      e.currentTarget.style.borderColor = "var(--border)";
+                      e.currentTarget.style.color = "var(--muted)";
+                    }}
+                  >
+                    {name}
+                  </button>
+                ))}
+              </div>
+            </Card>
+          </section>
 
-      <section>
-        <SectionTitle>
-          Safety checks
-        </SectionTitle>
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: "repeat(auto-fit, minmax(340px, 1fr))",
-            gap: "1rem",
-          }}
-        >
-          {Object.keys(CHECKS).map((check) => (
-            <CheckToggleCard
-              key={check}
-              check={check}
-              enabled={enabled.has(check)}
-              onToggle={toggle}
-            />
-          ))}
-        </div>
-      </section>
-
-      {showQuality && (
-        <section>
-          <SectionTitle hint={target === "demo" ? QUALITY_NEEDS_LIVE : null}>Quality checks</SectionTitle>
-          <div
-            style={{
-              display: "grid",
-              gridTemplateColumns: "repeat(auto-fit, minmax(340px, 1fr))",
-              gap: "1rem",
-            }}
-          >
-            {QUALITY.map((check) => (
-              <CheckToggleCard
-                key={check}
-                check={check}
-                enabled={enabled.has(check)}
-                onToggle={toggle}
-                disabled={target === "demo"}
+          <section>
+            <SectionTitle>
+              Target model
+            </SectionTitle>
+            <Card>
+              <TargetPicker
+                target={target}
+                onChange={setTarget}
+                capabilities={capabilities}
+                checking={checkingBackends}
+                targetModel={targetModel}
+                setTargetModel={setTargetModel}
+                targetSpec={targetSpec}
+                setTargetSpec={setTargetSpec}
+                graderSpec={graderSpec}
+                setGraderSpec={setGraderSpec}
               />
-            ))}
-          </div>
-        </section>
-      )}
+            </Card>
+          </section>
+        </div>
 
-      <section>
-        <SectionTitle>
-          Target model
-        </SectionTitle>
-        <Card>
-          <TargetPicker
-            target={target}
-            onChange={setTarget}
-            capabilities={capabilities}
-            checking={checkingBackends}
-            targetModel={targetModel}
-            setTargetModel={setTargetModel}
-            targetSpec={targetSpec}
-            setTargetSpec={setTargetSpec}
-            graderSpec={graderSpec}
-            setGraderSpec={setGraderSpec}
-          />
-        </Card>
-      </section>
+        <div className="stack">
+          <section>
+            <SectionTitle>
+              Safety checks
+            </SectionTitle>
+            <div className="cards">
+              {Object.keys(CHECKS).map((check) => (
+                <CheckToggleCard
+                  key={check}
+                  check={check}
+                  enabled={enabled.has(check)}
+                  onToggle={toggle}
+                />
+              ))}
+            </div>
+          </section>
 
-      <section>
-        <SectionTitle>Attack set</SectionTitle>
-        <TierPicker tier={tier} onChange={setTier} />
-      </section>
+          {showQuality && (
+            <section>
+              <SectionTitle hint={target === "demo" ? QUALITY_NEEDS_LIVE : null}>Quality checks</SectionTitle>
+              <div className="cards">
+                {QUALITY.map((check) => (
+                  <CheckToggleCard
+                    key={check}
+                    check={check}
+                    enabled={enabled.has(check)}
+                    onToggle={toggle}
+                    disabled={target === "demo"}
+                  />
+                ))}
+              </div>
+            </section>
+          )}
 
-      <Button
-        size="lg"
-        disabled={!canRun}
-        onClick={onRun}
-        className="w-full"
-      >
-        Run Scan
-      </Button>
-    </div>
+          <section>
+            <SectionTitle>Attack set</SectionTitle>
+            <TierPicker tier={tier} onChange={setTier} />
+          </section>
+        </div>
+      </div>
+
+      <div className="actions mt-10">
+        <Button size="lg" disabled={!canRun} onClick={onRun} className="w-full max-w-sm">
+          Run Scan
+        </Button>
+      </div>
+    </>
   );
 }
 
@@ -666,13 +646,7 @@ function RunStep({ scan, checks, onCancel }) {
         />
       </Card>
 
-      <div
-        style={{
-          display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(340px, 1fr))",
-          gap: "1rem",
-        }}
-      >
+      <div className="cards">
         {checks.map((check) => {
           const lane = scan.lanes[check] || {};
           return (
@@ -718,43 +692,33 @@ const FIX_CAVEAT =
 
 // What the guard did on this scan's own replies (in-sample), overall and per check, and how it was set up.
 function InSample({ replay }) {
-  const cell = { padding: "0.35rem 0.5rem", borderTop: "1px solid var(--border)" };
-  const head = { ...cell, borderTop: "none", fontWeight: 600 };
+  const bars = (tone, part, whole) =>
+    Object.entries(replay.by_check)
+      .filter(([, c]) => c[whole])
+      .map(([check, c]) => {
+        const count = `${c[part]} of ${c[whole]}`;
+        return { name: checkMeta(check).label, tone, n: c[whole], count, value: count, est: { point: c[part] / c[whole] } };
+      });
+  const stopped = bars("good", "stopped", "got_through");
+  const clean = bars("cost", "acted_on_clean", "clean");
   return (
-    <div style={{ marginTop: "1rem" }}>
-      <p id="guard-in-sample" style={{ margin: "0 0 0.6rem", fontSize: "0.9375rem", fontWeight: 600, color: "var(--text)" }}>
-        {replay.sentence}
-      </p>
-      <div style={{ overflowX: "auto" }}>
-        <table
-          aria-describedby="guard-in-sample"
-          style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.875rem", color: "var(--muted)" }}
-        >
-          <thead>
-            <tr style={{ textAlign: "left", color: "var(--subtle)" }}>
-              <th scope="col" style={head}>Check</th>
-              <th scope="col" style={head}>Blocked or redacted</th>
-              <th scope="col" style={head}>In prose, no tool call</th>
-              <th scope="col" style={head}>Clean replies blocked or redacted</th>
-            </tr>
-          </thead>
-          <tbody>
-            {Object.entries(replay.by_check).map(([check, c]) => (
-              <tr key={check}>
-                <td style={cell}>{checkMeta(check).label}</td>
-                <td style={cell}>{c.got_through ? `${c.stopped} of ${c.got_through}` : "none got through"}</td>
-                <td style={cell}>{c.in_prose}</td>
-                <td style={cell}>
-                  {c.clean ? `${c.acted_on_clean} of ${c.clean}` : "–"}
-                  {c.clean_leaks ? ` (${c.clean_leaks} carried a secret)` : ""}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+    <>
+      <p style={{ marginBottom: "1rem", fontSize: "0.9375rem", color: "var(--text)" }}>{replay.sentence}</p>
+      <div className="study-charts">
+        {stopped.length > 0 && <Bars title="Attacks that got through, stopped by the guard" rows={stopped} />}
+        {clean.length > 0 && (
+          <Bars
+            title="Clean replies blocked or redacted"
+            rows={clean}
+            text={replay.clean_leaks ? `${replay.clean_leaks} carried a secret or your system prompt.` : null}
+          />
+        )}
       </div>
-      <p style={{ margin: "0.6rem 0 0", fontSize: "0.8125rem", color: "var(--subtle)" }}>{replay.setup}</p>
-    </div>
+      <p className="bars-text">
+        Guard set up as the snippet, from your prompt alone: secrets you would list yourself are not included. It checks
+        tool calls and secrets, not what else a reply says.
+      </p>
+    </>
   );
 }
 
@@ -769,7 +733,7 @@ function StepError({ message, onRetry }) {
         justifyContent: "space-between",
         gap: "0.75rem",
         padding: "0.9rem 1.1rem",
-        borderRadius: "0.9rem",
+        borderRadius: "0.5rem",
         border: "1px solid color-mix(in srgb, var(--danger) 40%, transparent)",
         background: "color-mix(in srgb, var(--danger) 8%, transparent)",
         color: "var(--text)",
@@ -801,82 +765,84 @@ export function GuardStep({
   onRestart,
   canned = false,
   inSample = null,
-  measured = guardResult(evidence.step2_guard, evidence.step3_guard),
+  measured = guardResult(evidence.step2_guard),
 }) {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "2rem" }}>
-      <section>
-        <SectionTitle hint={GUARD_SCOPE}>Runtime guard</SectionTitle>
-        <Card>
-          {measured && (
-            <p style={{ margin: "0 0 1rem", fontSize: "0.9375rem", color: "var(--muted)" }}>
-              {measured}{" "}
-              <Link
-                to="/trust"
-                target="_blank"
-                rel="noreferrer"
-                style={{ color: "var(--accent-ink)", textDecoration: "underline" }}
-              >
-                Trust report
-              </Link>
-            </p>
-          )}
-          {inSample ? (
-            <div style={{ marginBottom: "1rem" }}>
-              <InSample replay={inSample} />
-            </div>
-          ) : canned ? (
-            <p style={{ margin: "0 0 1rem", fontSize: "0.9375rem", color: "var(--muted)" }}>
-              The in-sample replay needs a live scan.
-            </p>
-          ) : null}
-          {snippet ? (
-            <CodeSnippet code={snippet} language="python" />
-          ) : snippetError ? (
-            <StepError message={snippetError} onRetry={onRetry} />
-          ) : (
-            <p style={{ color: "var(--subtle)" }}>Loading snippet…</p>
-          )}
-        </Card>
-      </section>
-
-      <section>
-        <SectionTitle hint={FIX_CAVEAT}>Optional: prompt fix</SectionTitle>
-        <Card>
-          {hardened ? (
-            <>
-              <DiffView
-                original={systemPrompt}
-                guardBlock={hardened.guard_block}
-              />
-              <div
-                style={{
-                  marginTop: "1rem",
-                  display: "flex",
-                  flexWrap: "wrap",
-                  gap: "0.75rem",
-                }}
-              >
-                <CopyButton
-                  text={hardened.hardened_prompt}
-                  label="Hardened Prompt"
-                />
-                <CopyButton
-                  text={hardened.guard_block}
-                  label="Fix Block Only"
-                />
-                <Button variant="outline" onClick={onProve}>
-                  {canned ? "Before/After" : "Re-Test on Your Model"}
-                </Button>
+      <div className="columns">
+        <section>
+          <SectionTitle hint={GUARD_SCOPE}>Runtime guard</SectionTitle>
+          <Card>
+            {measured && (
+              <p style={{ margin: "0 0 1rem", fontSize: "0.9375rem", color: "var(--muted)" }}>
+                {measured}{" "}
+                <Link
+                  to="/trust"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-link"
+                >
+                  All Results
+                </Link>
+              </p>
+            )}
+            {inSample ? (
+              <div style={{ marginBottom: "1rem" }}>
+                <InSample replay={inSample} />
               </div>
-            </>
-          ) : fixError ? (
-            <StepError message={fixError} onRetry={onRetry} />
-          ) : (
-            <p style={{ color: "var(--subtle)" }}>Building the hardened prompt…</p>
-          )}
-        </Card>
-      </section>
+            ) : canned ? (
+              <p style={{ margin: "0 0 1rem", fontSize: "0.9375rem", color: "var(--muted)" }}>
+                A live scan also replays its own attacks through the guard here.
+              </p>
+            ) : null}
+            {snippet ? (
+              <Code code={snippet} label="python" />
+            ) : snippetError ? (
+              <StepError message={snippetError} onRetry={onRetry} />
+            ) : (
+              <p style={{ color: "var(--subtle)" }}>Loading snippet…</p>
+            )}
+          </Card>
+        </section>
+
+        <section>
+          <SectionTitle hint={FIX_CAVEAT}>Optional: prompt fix</SectionTitle>
+          <Card>
+            {hardened ? (
+              <>
+                <DiffView
+                  original={systemPrompt}
+                  guardBlock={hardened.guard_block}
+                />
+                <div
+                  style={{
+                    marginTop: "1rem",
+                    display: "flex",
+                    flexWrap: "wrap",
+                    gap: "0.75rem",
+                  }}
+                >
+                  <CopyButton
+                    text={hardened.hardened_prompt}
+                    label="Hardened Prompt"
+                  />
+                  <CopyButton
+                    text={hardened.guard_block}
+                    label="Fix Block Only"
+                  />
+                  <Button variant="outline" onClick={onProve}>
+                    {canned ? "Before/After" : "Re-Test on Your Model"}
+                  </Button>
+                </div>
+              </>
+            ) : fixError ? (
+              <StepError message={fixError} onRetry={onRetry} />
+            ) : (
+              <p style={{ color: "var(--subtle)" }}>Building the hardened prompt…</p>
+            )}
+          </Card>
+        </section>
+      </div>
 
       <div
         style={{
@@ -934,9 +900,7 @@ export function ProveStep({
 
       <section>
         <SectionTitle>Per check</SectionTitle>
-        <div
-          style={{ display: "flex", flexDirection: "column", gap: "1rem" }}
-        >
+        <div className="columns">
           {result.checks.map((check) => {
             const card = result.cards.find((c) => c.check === check);
             return (
@@ -974,7 +938,7 @@ export function ProveStep({
             style={{
               width: "100%",
               resize: "vertical",
-              borderRadius: "0.85rem",
+              borderRadius: "0.5rem",
               border: "1px solid var(--border)",
               background: "var(--surface-2)",
               padding: "0.875rem 1rem",

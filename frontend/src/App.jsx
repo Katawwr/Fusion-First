@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, Routes, Route, Navigate, useLocation } from "react-router-dom";
+import { Doc, DocHeader } from "./components/doc";
 import { Header, Footer } from "./components/layout";
 import ErrorBoundary from "./components/layout/ErrorBoundary";
 import { loadScanState, saveScanState } from "./lib/session";
@@ -51,14 +52,13 @@ export default function App() {
           <Route
             path="*"
             element={
-              <article className="doc">
-                <h1 className="doc-title">Page not found (404)</h1>
-                <p className="mt-6">
+              <Doc>
+                <DocHeader title="Page not found (404)">
                   <Link to="/" className="text-link">
                     Overview
                   </Link>
-                </p>
-              </article>
+                </DocHeader>
+              </Doc>
             }
           />
         </Routes>

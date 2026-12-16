@@ -21,7 +21,7 @@ export default function CheckToggleCard({ check, enabled, onToggle, disabled = f
         height: "100%",
         padding: "1.15rem",
         textAlign: "left",
-        borderRadius: "1rem",
+        borderRadius: "0.5rem",
         border: `1px solid ${on ? "var(--accent)" : "var(--border)"}`,
         background: "var(--surface)",
         boxShadow: on ? "var(--shadow-sm)" : "none",
@@ -52,10 +52,7 @@ export default function CheckToggleCard({ check, enabled, onToggle, disabled = f
           style={{
             display: "block",
             marginTop: "0.2rem",
-            fontSize: "0.6875rem",
-            fontWeight: 600,
-            letterSpacing: "0.07em",
-            textTransform: "uppercase",
+            fontSize: "0.8125rem",
             color: "var(--subtle)",
           }}
           title={isQualityCheck(check) ? "Graded on normal requests, not attacks."
