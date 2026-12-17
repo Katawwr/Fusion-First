@@ -48,7 +48,7 @@ describe("ReportCard", () => {
     render(<ReportCard card={solo} outcomes={[]} />);
     expect(screen.getByText("As written")).toBeInTheDocument();
     expect(screen.getByText("38% (14 to 69)")).toBeInTheDocument();
-    expect(screen.getByRole("list", { name: "Attacks that got through, of 8 (95% interval)" })).toBeInTheDocument();
+    expect(screen.getByRole("list", { name: "Attacks that got through (n = 8) with 95% intervals" })).toBeInTheDocument();
     expect(screen.getByText("For ±10 points, run about 87 attacks.")).toBeInTheDocument();
     expect(screen.queryByText("With fix")).toBeNull();
     expect(screen.queryByText("Prompt fix (optional)")).toBeNull();

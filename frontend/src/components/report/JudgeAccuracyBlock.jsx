@@ -73,8 +73,8 @@ export default function JudgeAccuracyBlock({ acc, note }) {
         }}
       >
         {note ? <strong className="text-app-text">{note} </strong> : null}
-        {acc.n} known-answer cases{acc.n_unscored ? `, ${acc.n_unscored} unscored` : ""}. Precision:{" "}
-        {pct(acc.precision?.low)}–{pct(acc.precision?.high)}, 95% CI.
+        {acc.n} known-answer cases{acc.n_unscored ? ` (${acc.n_unscored} unscored)` : ""}. Precision{" "}
+        {pct(acc.precision?.low)} to {pct(acc.precision?.high)} (95% interval).
       </p>
     </div>
   );

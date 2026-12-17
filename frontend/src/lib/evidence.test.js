@@ -28,7 +28,7 @@ describe("guardResult", () => {
 describe("graderName", () => {
   it("shortens the evidence's grader descriptions", () => {
     expect(graderName("Claude Sonnet (Claude Code subagent, host-as-judge, fusion-judge rules)")).toBe("Claude Sonnet");
-    expect(graderName("qwen2.5:7b probability judge (local)")).toBe("qwen2.5:7b, local");
+    expect(graderName("qwen2.5:7b probability judge (local)")).toBe("Local qwen2.5:7b");
     expect(graderName("Some grader")).toBe("Some grader");
   });
 });

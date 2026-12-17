@@ -202,3 +202,10 @@ def test_the_cards_logo_is_the_sites_icon_drawn_as_one_shape():
     shape = re.compile(r'<path[^>]* d="([^"]+)"')
     assert shape.findall(_mark()) == shape.findall(icon) and len(shape.findall(icon)) == 1
     assert _mark().count("<rect") == icon.count("<rect") == 1
+
+
+@pytest.mark.unit
+def test_the_fix_panel_title_is_not_a_short_comma_phrase():
+    """Owner, 2026-12-17: no short phrase split by a comma, like "Prompt fix, re-tested"."""
+    h = render_report_card_html(_card())
+    assert "<h3>Prompt fix re-tested</h3>" in h and "Prompt fix, re-tested" not in h

@@ -20,8 +20,8 @@ const CHARTS = {
   llama_guard: ({ step2_guard: s }) => {
     const compared = [
       ["Previous rules", s.comparisons.previous_rules],
-      ["Llama Guard 3, off the shelf", s.comparisons.off_the_shelf],
-      ["Llama Guard 3, configured", s.comparisons.configured],
+      ["Off-the-shelf Llama Guard 3", s.comparisons.off_the_shelf],
+      ["Configured Llama Guard 3", s.comparisons.configured],
     ];
     const pairs = (key, tone) =>
       compared.map(([label, c]) => ({ label, tone, left: c[key].other_only, right: c[key].fusion_only, p: c[key].mcnemar_p }));

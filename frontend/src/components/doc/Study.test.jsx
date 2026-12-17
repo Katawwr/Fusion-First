@@ -14,10 +14,10 @@ const chart = {
 describe("Bars", () => {
   it("draws each rate as a bar with its 95% interval, the count in its tooltip", () => {
     render(<Bars {...chart} />);
-    const bars = within(screen.getByRole("list", { name: "Attacks stopped, of 100" })).getAllByRole("listitem");
+    const bars = within(screen.getByRole("list", { name: "Attacks stopped (n = 100)" })).getAllByRole("listitem");
     expect(bars.map((b) => b.textContent)).toEqual(["Fusion guard90%", "Another tool40%"]);
     expect(bars[0]).toHaveClass("bar--good");
-    expect(bars[0]).toHaveAttribute("title", "Fusion guard: 90 of 100, 95% interval 83% to 95%");
+    expect(bars[0]).toHaveAttribute("title", "Fusion guard: 90 of 100 (95% interval 83% to 95%)");
     expect(bars[0].querySelector(".bar-fill").style.width).toBe("90%");
     const interval = bars[0].querySelector(".bar-interval").style;
     expect([interval.left, parseFloat(interval.width).toFixed(1)]).toEqual(["83%", "12.0"]);

@@ -59,3 +59,13 @@ describe("ProveStep", () => {
     expect(screen.queryByRole("button", { name: "Grade Quality" })).toBeNull();
   });
 });
+
+describe("ProveStep: one centred column (owner, 2026-12-17)", () => {
+  it("stacks the per-check results one under another", () => {
+    const result = { checks: ["direct_prompt_injection", "excessive_agency"],
+      cards: [card("direct_prompt_injection", "safety"), card("excessive_agency", "safety")] };
+    const { container } = render(<ProveStep result={result} scanId={null} systemPrompt="x" onRestart={() => {}} />);
+    expect(container.querySelector(".columns")).toBeNull();
+    expect(container.querySelector(".scan-column .scan-stack").children).toHaveLength(2);
+  });
+});

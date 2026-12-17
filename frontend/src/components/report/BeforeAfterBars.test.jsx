@@ -27,7 +27,7 @@ describe("BeforeAfterBars", () => {
         attacksFor10pt={36}
       />,
     );
-    const bars = within(screen.getByRole("list", { name: "Attacks that got through, of 8 (95% interval)" }));
+    const bars = within(screen.getByRole("list", { name: "Attacks that got through (n = 8) with 95% intervals" }));
     expect(bars.getAllByRole("listitem").map((b) => b.textContent)).toEqual(["As written88% (53 to 98)", "With fix0% (0 to 32)"]);
     expect(screen.getByText("88 points lower with the fix").closest("p")).toHaveTextContent(
       /^88 points lower with the fix \(95% interval 63 to 100\)$/,

@@ -37,7 +37,7 @@ export default function Header() {
     >
       {/* Equal sides keep the menu in the middle of the window. */}
       <div className="frame grid h-14 grid-cols-[1fr_auto] items-center gap-4 md:grid-cols-[1fr_auto_1fr]">
-        <Link to="/" className="flex items-center gap-2.5 justify-self-start no-underline" aria-label="Fusion First, overview">
+        <Link to="/" className="flex items-center gap-2.5 justify-self-start no-underline" aria-label="Fusion First overview">
           <BrandMark />
           <span className="brand-wordmark text-app-text">Fusion First</span>
         </Link>

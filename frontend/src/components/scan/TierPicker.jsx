@@ -7,7 +7,7 @@ const TIERS = [
 
 export default function TierPicker({ tier, onChange }) {
   return (
-    <div role="radiogroup" aria-label="Attack set" style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
+    <div role="radiogroup" aria-label="Attack set" style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap", justifyContent: "center" }}>
       {TIERS.map((t) => {
         const on = tier === t.id;
         return (

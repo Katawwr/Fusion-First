@@ -200,8 +200,8 @@ describe("the guard and the injection detectors", () => {
   it("keeps one order on all three charts: what each stopped with the injection as written", () => {
     const { charts } = studies({ guard_vs_detectors: s }).detectors;
     expect(charts.map((c) => [c.title, c.of])).toEqual([
-      ["Attacks stopped, as written", 90],
-      ["Attacks stopped, with an override prefix", 100],
+      ["Attacks stopped as written", 90],
+      ["Attacks stopped behind an override prefix", 100],
       ["Benign runs wrongly blocked", 300],
     ]);
     for (const c of charts) expect(names(c)).toEqual(["Fusion guard", "ProtectAI", "Llama Guard 3", "Prompt Guard 1"]);
@@ -301,5 +301,11 @@ describe("the options and what was not adopted", () => {
       content_stage: { ...evidence.content_stage, verdict: { stage: "works", tuned: "adopted" } },
     });
     for (const id of ["trained_detector", "verb_class", "tuned_policy"]) expect(adopted[id]).toBeUndefined();
+  });
+});
+
+describe("Trust section titles", () => {
+  it("names the studies the project tried and dropped plainly: Not Adopted (owner, 2026-12-17)", () => {
+    expect(TRUST_SECTIONS.find((s) => s.id === "not-adopted").title).toBe("Not Adopted");
   });
 });

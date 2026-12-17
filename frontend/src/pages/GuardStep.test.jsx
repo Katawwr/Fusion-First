@@ -72,7 +72,7 @@ describe("GuardStep", () => {
     expect(screen.getByText(/secrets you would list yourself are not included\. It checks tool calls and secrets, not what else a reply says\./)).toBeInTheDocument();
     const bars = (name) => within(screen.getByRole("list", { name })).getAllByRole("listitem").map((b) => b.textContent);
     // Excessive agency got through in prose only: the sentence says so, and it has no bar.
-    expect(bars("Attacks that got through, stopped by the guard")).toEqual(["System prompt leakage5 of 5"]);
+    expect(bars("Successful attacks the guard stopped")).toEqual(["System prompt leakage5 of 5"]);
     expect(bars("Clean replies blocked or redacted")).toEqual(["System prompt leakage0 of 3"]);
     expect(screen.queryByRole("table")).toBeNull();
     if (evidence.step2_guard?.decision?.new_rules === "adopted") {
@@ -132,5 +132,14 @@ describe("StepBar", () => {
   it("keeps Guard current while the fix's before/after is open", () => {
     const { container } = render(<StepBar step="prove" />);
     expect(current(container)).toMatch(/Guard$/);
+  });
+});
+
+describe("GuardStep: one centred column (owner, 2026-12-17)", () => {
+  it("stacks the runtime guard above the optional prompt fix, then the way back", () => {
+    const { container } = renderGuard();
+    expect(container.querySelector(".columns")).toBeNull();
+    const blocks = [...container.querySelector(".scan-column").children].map((c) => c.querySelector("h2")?.textContent ?? "");
+    expect(blocks).toEqual(["Runtime guard", "Optional: prompt fix", ""]);
   });
 });

@@ -96,3 +96,13 @@ describe("Scan setup: only what can run here", () => {
     expect(run()).toMatchObject({ backend: "spec", target_spec: "openai:gpt-4o-mini", grader_spec: "openai:gpt-4o" });
   });
 });
+
+describe("Scan setup: one centred column (owner, 2026-12-17)", () => {
+  it("stacks the prompt, the target, the checks and the attack set, then the Run button, in one column", () => {
+    open(LOCAL);
+    expect(document.querySelector(".columns")).toBeNull();
+    const column = document.querySelector(".scan-column");
+    const blocks = [...column.children].map((c) => c.querySelector("h2")?.textContent ?? c.textContent);
+    expect(blocks).toEqual(["System prompt", "Target model", "Safety checks", "Attack set", "Run Scan"]);
+  });
+});

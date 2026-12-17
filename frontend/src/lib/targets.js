@@ -63,7 +63,7 @@ export function targetOptions(capabilities) {
   if (!hasGrader(caps)) return [DEMO];
   const options = [DEMO];
   if ((caps.ollama_models || []).length) {
-    options.push({ id: "ollama", title: "Open-weight model", note: "Local, via Ollama." });
+    options.push({ id: "ollama", title: "Open-weight model", note: "Runs locally through Ollama." });
   }
   if (caps.cli) {
     options.push({ id: "cli", title: "Claude", note: "Via the claude CLI on your subscription." });

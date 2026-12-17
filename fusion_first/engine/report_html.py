@@ -101,7 +101,7 @@ def _fix_result(card: SafetyReportCard) -> str:
     rows = (_bar("As written", d.baseline_issue_rate, "grey", card.baseline_issue_ci)
             + _bar("With fix", d.hardened_issue_rate, "pink" if worse else "purple", card.hardened_issue_ci))
     r = d.absolute_reduction
-    return f"""<div class="panel"><h3>Prompt fix, re-tested</h3>
+    return f"""<div class="panel"><h3>Prompt fix re-tested</h3>
           {rows}
           <p class="delta">{_esc(_delta_text(r.point))}</p>
           <p class="fine">95% CI {r.low*100:.0f} to {r.high*100:.0f} pts · McNemar p={d.mcnemar_p:.3f} · {d.n_pairs} pairs</p>

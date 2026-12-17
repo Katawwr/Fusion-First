@@ -120,7 +120,7 @@ if outcome.blocked: ...
 `tool_results` holds the tool results so far, as text or a list; a value the guard cannot read blocks the call.
 
 <details>
-<summary><b>Guard options</b>, all off by default: ask the user, a content-safety stage, a request binder</summary>
+<summary><b>Guard options</b> (all off by default): asking the user, a content-safety stage and a request binder</summary>
 
 Optional, off by default: `GuardConfig(..., ask_user=True)` asks instead of only refusing. A blocked call the user can
 decide on comes back with `outcome.question`, plain text that shows the tool, every argument and why it was stopped.

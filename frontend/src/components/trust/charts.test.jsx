@@ -48,7 +48,7 @@ describe("Trust charts", () => {
       y0: Math.min(num(l, "y1"), num(l, "y2")) - 1,
       y1: Math.max(num(l, "y1"), num(l, "y2")) + 1,
     }));
-    const names = ["Fusion, current rules", "Fusion, previous rules", "Llama Guard 3, off the shelf", "Llama Guard 3, configured", "Fusion + Llama Guard 3, configured"];
+    const names = ["Fusion's current rules", "Fusion's previous rules", "Off-the-shelf Llama Guard 3", "Configured Llama Guard 3", "Fusion + configured Llama Guard 3"];
     const boxes = names.map((n) => textBox(screen.getByText(n, { selector: "text" })));
     boxes.forEach((b, i) => {
       for (const w of whiskers) expect(hit(b, w)).toBe(false);

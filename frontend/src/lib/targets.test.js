@@ -163,3 +163,9 @@ describe("quality outside a scan", () => {
     expect(canGradeQuality({ ...CLI_ONLY, local_backends_enabled: false })).toBe(false);
   });
 });
+
+describe("target notes", () => {
+  it("says plainly where an open-weight model runs (owner, 2026-12-17)", () => {
+    expect(targetOptions(OLLAMA_AND_CLI).find((o) => o.id === "ollama").note).toBe("Runs locally through Ollama.");
+  });
+});

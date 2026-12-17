@@ -19,7 +19,7 @@ for (const path of PAGES) {
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     const width = await windowWidth(page);
     const header = page.getByRole("banner");
-    const brand = await edges(header.getByRole("link", { name: "Fusion First, overview" }));
+    const brand = await edges(header.getByRole("link", { name: "Fusion First overview" }));
     const theme = await edges(header.getByRole("button", { name: /^Switch to/ }));
     const content = await edges(page.locator("main .doc"));
     expect((content.right - content.left) / width).toBeGreaterThan(0.88);
@@ -129,4 +129,43 @@ test("charts of different forms, and a file beside short commands, stack in one 
     );
     for (const c of columns) expect(c, path).toEqual({ stacked: true, centred: true, readable: true });
   }
+});
+
+test("every Scan step is one centred column (owner, 2026-12-17)", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto("/scan");
+  // The column and each stack in it: blocks one under another, each the column's width, the column in the middle.
+  const column = async (step) => {
+    const found = await page.locator(".scan-column").evaluate((col) => {
+      const box = (el) => el.getBoundingClientRect();
+      const c = box(col);
+      const stacks = [col, ...col.querySelectorAll(".scan-stack")].map((s) => {
+        const kids = [...s.children].filter((k) => box(k).height > 0 && getComputedStyle(k).position !== "sticky");
+        const r = box(s);
+        return {
+          stacked: kids.every((k, i) => i === 0 || box(k).top >= box(kids[i - 1]).bottom - 1),
+          full: kids.every((k) => Math.abs(box(k).left - r.left) <= 1 && Math.abs(box(k).right - r.right) <= 1),
+        };
+      });
+      return {
+        stacked: stacks.every((s) => s.stacked),
+        full: stacks.every((s) => s.full),
+        centred: Math.abs((c.left + c.right) / 2 - document.documentElement.clientWidth / 2) <= 2,
+        readable: c.width <= 52 * 16 + 1,
+        columns: document.querySelectorAll("main .columns").length,
+      };
+    });
+    expect(found, step).toEqual({ stacked: true, full: true, centred: true, readable: true, columns: 0 });
+  };
+  await column("paste");
+  await page.getByRole("button", { name: "Support Bot" }).click();
+  await page.getByRole("button", { name: "Run Scan" }).click();
+  await expect(page.getByRole("heading", { name: "Example Report" })).toBeVisible({ timeout: 60000 });
+  await column("report");
+  await page.getByRole("button", { name: "Guard It" }).click();
+  await expect(page.getByRole("button", { name: "Before/After" })).toBeVisible();
+  await column("guard");
+  await page.getByRole("button", { name: "Before/After" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Prompt fix: before and after");
+  await column("before and after");
 });

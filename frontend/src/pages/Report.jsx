@@ -52,17 +52,15 @@ export default function Report() {
         <title>Safety Report: {result.target_name} | Fusion First</title>
       </Helmet>
       <DocHeader title="Safety report card" />
-      <div className="stack mt-8">
+      <div className="scan-column mt-8">
         <ReportOverview result={result} />
-        <div className="columns">
-          {result.checks.map((check) => (
-            <ReportCard
-              key={check}
-              card={result.cards.find((c) => c.check === check)}
-              outcomes={perCheckOutcomes(check)}
-            />
-          ))}
-        </div>
+        {result.checks.map((check) => (
+          <ReportCard
+            key={check}
+            card={result.cards.find((c) => c.check === check)}
+            outcomes={perCheckOutcomes(check)}
+          />
+        ))}
         <div className="actions">
           <DownloadReportButton result={result} filename={`fusion-report-${scanId}.html`}>
             Download Report (HTML)

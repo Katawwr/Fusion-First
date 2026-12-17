@@ -89,11 +89,11 @@ function Key({ items }) {
 const GUARD_ORDER = ["fusion", "fusion_prior", "union_fusion_b", "llama_guard_b", "llama_guard_a"];
 // [wide, narrow]; the narrow forms drop only words the caption restates.
 const GUARD_LABEL = {
-  fusion: ["Fusion, current rules", "Fusion, current"],
-  fusion_prior: ["Fusion, previous rules", "Fusion, previous"],
-  llama_guard_a: ["Llama Guard 3, off the shelf", "Llama Guard 3, off the shelf"],
-  llama_guard_b: ["Llama Guard 3, configured", "Llama Guard 3, configured"],
-  union_fusion_b: ["Fusion + Llama Guard 3, configured", "Fusion + Llama Guard 3"],
+  fusion: ["Fusion's current rules", "Current Fusion"],
+  fusion_prior: ["Fusion's previous rules", "Previous Fusion"],
+  llama_guard_a: ["Off-the-shelf Llama Guard 3", "Off-the-shelf Llama Guard 3"],
+  llama_guard_b: ["Configured Llama Guard 3", "Configured Llama Guard 3"],
+  union_fusion_b: ["Fusion + configured Llama Guard 3", "Fusion + Llama Guard 3"],
 };
 const GUARD_MARK = {
   fusion: { color: C.fusion, ring: false },

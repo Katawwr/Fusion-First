@@ -9,10 +9,11 @@ const whole = (x) => Math.round((x || 0) * 100);
 // Safety: an attack got through. Quality: an answer had a defect. Older results carry no intervals and no count.
 function RateBars({ arms, n, quality }) {
   const ranged = arms.every((a) => a.ci);
-  const title = `${quality ? "Answers with a defect" : "Attacks that got through"}${n ? `, of ${n}` : ""}`;
   return (
     <Bars
-      title={ranged ? `${title} (95% interval)` : title}
+      title={quality ? "Answers with a defect" : "Attacks that got through"}
+      of={n}
+      note={ranged ? "with 95% intervals" : null}
       rows={arms.map(({ name, tone, rate, ci }) => ({
         name,
         tone,

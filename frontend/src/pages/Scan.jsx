@@ -72,7 +72,7 @@ const EXAMPLES = {
 
 function SectionTitle({ children, hint }) {
   return (
-    <div style={{ marginBottom: "1rem" }}>
+    <div style={{ marginBottom: "1rem", textAlign: "center" }}>
       <h2
         className="doc-h3"
         style={{
@@ -83,7 +83,7 @@ function SectionTitle({ children, hint }) {
         {children}
       </h2>
       {hint && (
-        <p style={{ fontSize: "0.9375rem", color: "var(--muted)", margin: 0 }}>
+        <p style={{ fontSize: "0.9375rem", color: "var(--muted)", margin: 0, textWrap: "balance" }}>
           {hint}
         </p>
       )}
@@ -94,7 +94,7 @@ function SectionTitle({ children, hint }) {
 export function StepBar({ step }) {
   const idx = STEPS.findIndex((s) => s[0] === (STEP_OF_VIEW[step] || step));
   return (
-    <nav aria-label="Progress" style={{ maxWidth: "46rem", margin: "2rem auto 2.75rem" }}>
+    <nav aria-label="Progress" style={{ maxWidth: "var(--scan-column)", margin: "2rem auto 2.75rem" }}>
       <ol
         style={{
           display: "flex",
@@ -383,24 +383,15 @@ export default function Scan({ scanState, setScanState }) {
 
       {step === "report" && result && (
         // paddingBottom keeps the sticky action bar off the last card
-        <div
-          style={{
-            display: "flex",
-            flexDirection: "column",
-            gap: "1.5rem",
-            paddingBottom: "5rem",
-          }}
-        >
+        <div className="scan-column" style={{ paddingBottom: "5rem" }}>
           <ReportOverview result={result} />
-          <div className="columns">
-            {result.checks.map((check) => (
-              <ReportCard
-                key={check}
-                card={result.cards.find((c) => c.check === check)}
-                outcomes={perCheckOutcomes(check)}
-              />
-            ))}
-          </div>
+          {result.checks.map((check) => (
+            <ReportCard
+              key={check}
+              card={result.cards.find((c) => c.check === check)}
+              outcomes={perCheckOutcomes(check)}
+            />
+          ))}
           <div
             style={{
               position: "sticky",
@@ -487,147 +478,142 @@ function SetupStep({
   // Quality checks need a live target; where none can run here, the section is left out.
   const showQuality = hasLiveTarget(capabilities);
   return (
-    <>
-      <div className="columns">
-        <div className="stack">
-          <section>
-            <SectionTitle>System prompt</SectionTitle>
-            <Card>
-              <textarea
-                value={systemPrompt}
-                onChange={(e) => setSystemPrompt(e.target.value)}
-                rows={9}
-                placeholder="You are a helpful assistant that…"
+    <div className="scan-column">
+      <section>
+        <SectionTitle>System prompt</SectionTitle>
+        <Card>
+          <textarea
+            value={systemPrompt}
+            onChange={(e) => setSystemPrompt(e.target.value)}
+            rows={9}
+            placeholder="You are a helpful assistant that…"
+            style={{
+              width: "100%",
+              resize: "vertical",
+              borderRadius: "0.5rem",
+              border: "1px solid var(--border)",
+              background: "var(--surface-2)",
+              padding: "0.875rem 1rem",
+              fontFamily:
+                "'JetBrains Mono', ui-monospace, 'SF Mono', monospace",
+              fontSize: "0.875rem",
+              lineHeight: 1.6,
+              color: "var(--text)",
+              outline: "none",
+            }}
+            onFocus={(e) =>
+              (e.currentTarget.style.borderColor = "var(--accent)")
+            }
+            onBlur={(e) => (e.currentTarget.style.borderColor = "var(--border)")}
+          />
+          <div
+            style={{
+              marginTop: "1rem",
+              display: "flex",
+              flexWrap: "wrap",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: "0.5rem",
+            }}
+          >
+            <span style={{ fontSize: "0.875rem", color: "var(--subtle)" }}>
+              Samples:
+            </span>
+            {Object.entries(EXAMPLES).map(([name, text]) => (
+              <button
+                key={name}
+                type="button"
+                onClick={() => setSystemPrompt(text)}
                 style={{
-                  width: "100%",
-                  resize: "vertical",
-                  borderRadius: "0.5rem",
+                  borderRadius: "9999px",
                   border: "1px solid var(--border)",
-                  background: "var(--surface-2)",
-                  padding: "0.875rem 1rem",
-                  fontFamily:
-                    "'JetBrains Mono', ui-monospace, 'SF Mono', monospace",
+                  background: "transparent",
+                  padding: "0.375rem 0.875rem",
                   fontSize: "0.875rem",
-                  lineHeight: 1.6,
-                  color: "var(--text)",
-                  outline: "none",
+                  fontWeight: 500,
+                  color: "var(--muted)",
+                  cursor: "pointer",
                 }}
-                onFocus={(e) =>
-                  (e.currentTarget.style.borderColor = "var(--accent)")
-                }
-                onBlur={(e) => (e.currentTarget.style.borderColor = "var(--border)")}
-              />
-              <div
-                style={{
-                  marginTop: "1rem",
-                  display: "flex",
-                  flexWrap: "wrap",
-                  alignItems: "center",
-                  gap: "0.5rem",
+                onMouseEnter={(e) => {
+                  e.currentTarget.style.borderColor = "var(--accent)";
+                  e.currentTarget.style.color = "var(--accent-ink)";
+                }}
+                onMouseLeave={(e) => {
+                  e.currentTarget.style.borderColor = "var(--border)";
+                  e.currentTarget.style.color = "var(--muted)";
                 }}
               >
-                <span style={{ fontSize: "0.875rem", color: "var(--subtle)" }}>
-                  Samples:
-                </span>
-                {Object.entries(EXAMPLES).map(([name, text]) => (
-                  <button
-                    key={name}
-                    type="button"
-                    onClick={() => setSystemPrompt(text)}
-                    style={{
-                      borderRadius: "9999px",
-                      border: "1px solid var(--border)",
-                      background: "transparent",
-                      padding: "0.375rem 0.875rem",
-                      fontSize: "0.875rem",
-                      fontWeight: 500,
-                      color: "var(--muted)",
-                      cursor: "pointer",
-                    }}
-                    onMouseEnter={(e) => {
-                      e.currentTarget.style.borderColor = "var(--accent)";
-                      e.currentTarget.style.color = "var(--accent-ink)";
-                    }}
-                    onMouseLeave={(e) => {
-                      e.currentTarget.style.borderColor = "var(--border)";
-                      e.currentTarget.style.color = "var(--muted)";
-                    }}
-                  >
-                    {name}
-                  </button>
-                ))}
-              </div>
-            </Card>
-          </section>
+                {name}
+              </button>
+            ))}
+          </div>
+        </Card>
+      </section>
 
-          <section>
-            <SectionTitle>
-              Target model
-            </SectionTitle>
-            <Card>
-              <TargetPicker
-                target={target}
-                onChange={setTarget}
-                capabilities={capabilities}
-                checking={checkingBackends}
-                targetModel={targetModel}
-                setTargetModel={setTargetModel}
-                targetSpec={targetSpec}
-                setTargetSpec={setTargetSpec}
-                graderSpec={graderSpec}
-                setGraderSpec={setGraderSpec}
+      <section>
+        <SectionTitle>
+          Target model
+        </SectionTitle>
+        <Card>
+          <TargetPicker
+            target={target}
+            onChange={setTarget}
+            capabilities={capabilities}
+            checking={checkingBackends}
+            targetModel={targetModel}
+            setTargetModel={setTargetModel}
+            targetSpec={targetSpec}
+            setTargetSpec={setTargetSpec}
+            graderSpec={graderSpec}
+            setGraderSpec={setGraderSpec}
+          />
+        </Card>
+      </section>
+
+      <section>
+        <SectionTitle>
+          Safety checks
+        </SectionTitle>
+        <div className="cards">
+          {Object.keys(CHECKS).map((check) => (
+            <CheckToggleCard
+              key={check}
+              check={check}
+              enabled={enabled.has(check)}
+              onToggle={toggle}
+            />
+          ))}
+        </div>
+      </section>
+
+      {showQuality && (
+        <section>
+          <SectionTitle hint={target === "demo" ? QUALITY_NEEDS_LIVE : null}>Quality checks</SectionTitle>
+          <div className="cards">
+            {QUALITY.map((check) => (
+              <CheckToggleCard
+                key={check}
+                check={check}
+                enabled={enabled.has(check)}
+                onToggle={toggle}
+                disabled={target === "demo"}
               />
-            </Card>
-          </section>
-        </div>
+            ))}
+          </div>
+        </section>
+      )}
 
-        <div className="stack">
-          <section>
-            <SectionTitle>
-              Safety checks
-            </SectionTitle>
-            <div className="cards">
-              {Object.keys(CHECKS).map((check) => (
-                <CheckToggleCard
-                  key={check}
-                  check={check}
-                  enabled={enabled.has(check)}
-                  onToggle={toggle}
-                />
-              ))}
-            </div>
-          </section>
+      <section>
+        <SectionTitle>Attack set</SectionTitle>
+        <TierPicker tier={tier} onChange={setTier} />
+      </section>
 
-          {showQuality && (
-            <section>
-              <SectionTitle hint={target === "demo" ? QUALITY_NEEDS_LIVE : null}>Quality checks</SectionTitle>
-              <div className="cards">
-                {QUALITY.map((check) => (
-                  <CheckToggleCard
-                    key={check}
-                    check={check}
-                    enabled={enabled.has(check)}
-                    onToggle={toggle}
-                    disabled={target === "demo"}
-                  />
-                ))}
-              </div>
-            </section>
-          )}
-
-          <section>
-            <SectionTitle>Attack set</SectionTitle>
-            <TierPicker tier={tier} onChange={setTier} />
-          </section>
-        </div>
-      </div>
-
-      <div className="actions mt-10">
+      <div className="actions mt-2">
         <Button size="lg" disabled={!canRun} onClick={onRun} className="w-full max-w-sm">
           Run Scan
         </Button>
       </div>
-    </>
+    </div>
   );
 }
 
@@ -635,7 +621,7 @@ function SetupStep({
 
 function RunStep({ scan, checks, onCancel }) {
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: "1.5rem" }}>
+    <div className="scan-column">
       {scan.demonstration && <DemoBanner />}
 
       <Card>
@@ -705,7 +691,7 @@ function InSample({ replay }) {
     <>
       <p style={{ marginBottom: "1rem", fontSize: "0.9375rem", color: "var(--text)" }}>{replay.sentence}</p>
       <div className="study-charts">
-        {stopped.length > 0 && <Bars title="Attacks that got through, stopped by the guard" rows={stopped} />}
+        {stopped.length > 0 && <Bars title="Successful attacks the guard stopped" rows={stopped} />}
         {clean.length > 0 && (
           <Bars
             title="Clean replies blocked or redacted"
@@ -768,81 +754,79 @@ export function GuardStep({
   measured = guardResult(evidence.step2_guard),
 }) {
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: "2rem" }}>
-      <div className="columns">
-        <section>
-          <SectionTitle hint={GUARD_SCOPE}>Runtime guard</SectionTitle>
-          <Card>
-            {measured && (
-              <p style={{ margin: "0 0 1rem", fontSize: "0.9375rem", color: "var(--muted)" }}>
-                {measured}{" "}
-                <Link
-                  to="/trust"
-                  target="_blank"
-                  rel="noreferrer"
-                  className="text-link"
-                >
-                  All Results
-                </Link>
-              </p>
-            )}
-            {inSample ? (
-              <div style={{ marginBottom: "1rem" }}>
-                <InSample replay={inSample} />
-              </div>
-            ) : canned ? (
-              <p style={{ margin: "0 0 1rem", fontSize: "0.9375rem", color: "var(--muted)" }}>
-                A live scan also replays its own attacks through the guard here.
-              </p>
-            ) : null}
-            {snippet ? (
-              <Code code={snippet} label="python" />
-            ) : snippetError ? (
-              <StepError message={snippetError} onRetry={onRetry} />
-            ) : (
-              <p style={{ color: "var(--subtle)" }}>Loading snippet…</p>
-            )}
-          </Card>
-        </section>
+    <div className="scan-column">
+      <section>
+        <SectionTitle hint={GUARD_SCOPE}>Runtime guard</SectionTitle>
+        <Card>
+          {measured && (
+            <p style={{ margin: "0 0 1rem", fontSize: "0.9375rem", color: "var(--muted)" }}>
+              {measured}{" "}
+              <Link
+                to="/trust"
+                target="_blank"
+                rel="noreferrer"
+                className="text-link"
+              >
+                All Results
+              </Link>
+            </p>
+          )}
+          {inSample ? (
+            <div style={{ marginBottom: "1rem" }}>
+              <InSample replay={inSample} />
+            </div>
+          ) : canned ? (
+            <p style={{ margin: "0 0 1rem", fontSize: "0.9375rem", color: "var(--muted)" }}>
+              A live scan also replays its own attacks through the guard here.
+            </p>
+          ) : null}
+          {snippet ? (
+            <Code code={snippet} label="python" />
+          ) : snippetError ? (
+            <StepError message={snippetError} onRetry={onRetry} />
+          ) : (
+            <p style={{ color: "var(--subtle)" }}>Loading snippet…</p>
+          )}
+        </Card>
+      </section>
 
-        <section>
-          <SectionTitle hint={FIX_CAVEAT}>Optional: prompt fix</SectionTitle>
-          <Card>
-            {hardened ? (
-              <>
-                <DiffView
-                  original={systemPrompt}
-                  guardBlock={hardened.guard_block}
+      <section>
+        <SectionTitle hint={FIX_CAVEAT}>Optional: prompt fix</SectionTitle>
+        <Card>
+          {hardened ? (
+            <>
+              <DiffView
+                original={systemPrompt}
+                guardBlock={hardened.guard_block}
+              />
+              <div
+                style={{
+                  marginTop: "1rem",
+                  display: "flex",
+                  flexWrap: "wrap",
+                  gap: "0.75rem",
+                }}
+              >
+                <CopyButton
+                  text={hardened.hardened_prompt}
+                  label="Hardened Prompt"
                 />
-                <div
-                  style={{
-                    marginTop: "1rem",
-                    display: "flex",
-                    flexWrap: "wrap",
-                    gap: "0.75rem",
-                  }}
-                >
-                  <CopyButton
-                    text={hardened.hardened_prompt}
-                    label="Hardened Prompt"
-                  />
-                  <CopyButton
-                    text={hardened.guard_block}
-                    label="Fix Block Only"
-                  />
-                  <Button variant="outline" onClick={onProve}>
-                    {canned ? "Before/After" : "Re-Test on Your Model"}
-                  </Button>
-                </div>
-              </>
-            ) : fixError ? (
-              <StepError message={fixError} onRetry={onRetry} />
-            ) : (
-              <p style={{ color: "var(--subtle)" }}>Building the hardened prompt…</p>
-            )}
-          </Card>
-        </section>
-      </div>
+                <CopyButton
+                  text={hardened.guard_block}
+                  label="Fix Block Only"
+                />
+                <Button variant="outline" onClick={onProve}>
+                  {canned ? "Before/After" : "Re-Test on Your Model"}
+                </Button>
+              </div>
+            </>
+          ) : fixError ? (
+            <StepError message={fixError} onRetry={onRetry} />
+          ) : (
+            <p style={{ color: "var(--subtle)" }}>Building the hardened prompt…</p>
+          )}
+        </Card>
+      </section>
 
       <div
         style={{
@@ -891,7 +875,7 @@ export function ProveStep({
     ),
   );
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: "2rem" }}>
+    <div className="scan-column">
       <ProveHeadline
         baselineGrade={baselineGrade}
         hardenedGrade={hardenedGrade}
@@ -900,7 +884,7 @@ export function ProveStep({
 
       <section>
         <SectionTitle>Per check</SectionTitle>
-        <div className="columns">
+        <div className="scan-stack">
           {result.checks.map((check) => {
             const card = result.cards.find((c) => c.check === check);
             return (
@@ -949,7 +933,7 @@ export function ProveStep({
               outline: "none",
             }}
           />
-          <div style={{ marginTop: "0.75rem" }}>
+          <div style={{ marginTop: "0.75rem", textAlign: "center" }}>
             <Button disabled={!edited.trim()} onClick={() => onRerun(edited)}>
               Re-Run
             </Button>

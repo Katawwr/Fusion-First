@@ -4,20 +4,22 @@ import { reportLink } from "../../lib/studies";
 import { Inline } from "./index";
 
 // Named bars on a 0 to 100% scale: purple is Fusion, pink a cost, grey the comparison. The thin line on a bar is its
-// 95% interval; the count and the interval are in its tooltip. `of` = what every bar is a share of, for the title. A
-// row can word its own `value`, and one with no interval is drawn without it.
-export function Bars({ title, of, rows, text, intervals = true }) {
+// 95% interval; the count and the interval are in its tooltip. `of` = what every bar is a share of, for the title,
+// and `note` follows it. A row can word its own `value`, and one with no interval is drawn without it.
+export function Bars({ title, of, note, rows, text, intervals = true }) {
   const id = useId();
   const counted = rows.some((r) => r.n !== rows[0].n); // a share of different totals: each says its own
   return (
     <div>
       <p id={id} className="bars-title">
-        {of ? `${title}, of ${of}` : title}
+        {title}
+        {of ? <> <span className="whitespace-nowrap">(n = {of})</span></> : null}
+        {note ? ` ${note}` : null}
       </p>
       <ul className="bars" aria-labelledby={id}>
         {rows.map(({ name, tone, n, count, est, value }) => {
           const ranged = est.low != null;
-          const range = ranged ? `, 95% interval ${pct(est.low)} to ${pct(est.high)}` : "";
+          const range = ranged ? ` (95% interval ${pct(est.low)} to ${pct(est.high)})` : "";
           return (
             <li key={name} className={`bar--${tone}`} title={`${name}: ${count}${range}`}>
               <span>{name}</span>

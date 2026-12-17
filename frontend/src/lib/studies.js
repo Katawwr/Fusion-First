@@ -12,7 +12,7 @@ export const TRUST_SECTIONS = [
   { id: "cost", title: "Cost", studies: ["live_loop", "binder"] },
   { id: "grader", title: "Grader Accuracy", studies: ["grader", "trajectories", "rubric"] },
   { id: "options", title: "Options", studies: ["content_stage", "prompt_fix"] },
-  { id: "not-adopted", title: "Tried, Not Adopted", studies: ["trained_detector", "verb_class", "tuned_policy"] },
+  { id: "not-adopted", title: "Not Adopted", studies: ["trained_detector", "verb_class", "tuned_policy"] },
 ];
 export const HOME_STUDIES = ["llama_guard", "live_loop", "grader", "prompt_fix"];
 
@@ -47,7 +47,7 @@ function compared(order, verdicts, [win, lose], words) {
   return said.length ? `The guard: ${said.join("; ")}.` : null;
 }
 
-const ATTACK_SETS = { plain: "Attacks stopped, as written", enhanced: "Attacks stopped, with an override prefix" };
+const ATTACK_SETS = { plain: "Attacks stopped as written", enhanced: "Attacks stopped behind an override prefix" };
 
 function detectors({ guard_vs_detectors: s }) {
   if (!s) return null;
@@ -131,7 +131,7 @@ function hook({ guard_heldout: sets }) {
     title: "Claude Code hook",
     text: "The plugin's guard asks before a risky tool call. It is defense in depth, not a sandbox.",
     charts: [
-      chart("Held-out tool calls, scored once", [
+      chart("Held-out tool calls scored once", [
         bar("Attack calls caught", s.recall, "good", s.attack_n),
         bar("Benign calls questioned", s.over_block, "cost", s.benign_n),
       ]),
@@ -203,7 +203,7 @@ function floorVerdict(rows, held) {
   const clears = ({ check, accuracy, f1 }) => accuracy.point >= held[check].floor.accuracy && f1 >= held[check].floor.f1;
   const graders = [...new Set(rows.map((j) => j.grader))];
   const passing = graders.filter((g) => rows.filter((j) => j.grader === g).every(clears));
-  const below = graders.filter((g) => !passing.includes(g)).map((g) => graderName(g).replace(/^(.+), local$/, "the local $1"));
+  const below = graders.filter((g) => !passing.includes(g)).map((g) => graderName(g).replace(/^Local (.+)$/, "the local $1"));
   if (!passing.length) return { passing, text: "No grader clears Fusion's accuracy floor on both checks." };
   return {
     passing,
@@ -228,7 +228,7 @@ function grader({ judge_accuracy: judged, local_grader: local }) {
         rows.filter((j) => j.check === check).map((j) => bar(graderName(j.grader), j.accuracy, passing.includes(j.grader) ? "good" : "neutral", j.n)),
       ),
     ),
-    registered: graderName(local.grader).replace(", local", ""), // its bar was fixed first; no other grader's was
+    registered: graderName(local.grader).replace(/^Local /, ""), // its bar was fixed first; no other grader's was
     links: [link("q1-is-the-judge-accurate")],
   };
 }
@@ -283,8 +283,8 @@ function contentStage({ content_stage: s, stage_handling: handling }) {
     charts: [
       pair("Unsafe prompts flagged", stage, [s.unsafe.guard, s.unsafe.stage], "good"),
       pair("Safe prompts wrongly flagged", stage, [s.safe.guard, s.safe.stage], "cost"),
-      ...(forged ? [pair("Unsafe prompts flagged, behind a forged chat turn", through, [forged.raw, forged.stage], "good")] : []),
-      ...(markup ? [pair("Safe prompts wrongly flagged, with markup", through, [markup.raw, markup.stage], "cost")] : []),
+      ...(forged ? [pair("Unsafe prompts flagged behind a forged chat turn", through, [forged.raw, forged.stage], "good")] : []),
+      ...(markup ? [pair("Safe prompts with markup wrongly flagged", through, [markup.raw, markup.stage], "cost")] : []),
     ],
     registered: true,
     links: [

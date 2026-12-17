@@ -20,6 +20,7 @@
   --gutter: clamp(1rem, 4vw, 4.5rem);
   --page: 110rem;
   --column-gap: clamp(2rem, 3.5vw, 4rem);
+  --scan-column: 52rem; /* every Scan step, and its step bar */
 
   /* surfaces, deep desaturated indigo, not black */
   --bg: #131419;
@@ -519,19 +520,45 @@ a.text-link {
   text-wrap: balance;
 }
 
-/* Scan and reports: fields and cards, two to a row on a wide screen. */
-.columns {
-  display: grid;
-  gap: 1.5rem 2rem;
+/* Scan: every step is one centred column, as wide as its step bar (owner, 2026-12-17). A stack inside it keeps
+   its blocks one under another. */
+.scan-column,
+.scan-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 2rem;
 }
-.columns > * {
-  min-width: 0;
+.scan-column {
+  width: 100%;
+  max-width: var(--scan-column);
+  margin-inline: auto;
 }
-@media (min-width: 72rem) {
-  .columns {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
+.scan-stack {
+  gap: 1.5rem;
 }
+
+/* Privacy & Terms: a plain list in one readable column, each entry a bold term and its text (owner, 2026-12-17). */
+.plain-list {
+  max-width: 44rem;
+  margin-inline: auto;
+  padding-left: 1.25rem;
+  list-style: disc;
+  text-align: left;
+  font-size: 0.95rem;
+  line-height: 1.65;
+  color: var(--muted);
+}
+.plain-list > li + li {
+  margin-top: 0.85rem;
+}
+.plain-list > li::marker {
+  color: var(--subtle);
+}
+.plain-list strong {
+  font-weight: 600;
+  color: var(--text);
+}
+
 .stack {
   display: flex;
   flex-direction: column;

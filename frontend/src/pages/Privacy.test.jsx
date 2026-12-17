@@ -19,11 +19,25 @@ describe("Privacy page", () => {
   it("says in short entries what leaves your machine, and to whom", () => {
     renderPrivacy();
     const region = screen.getByRole("region", { name: "Privacy" });
-    const entry = (term) => within(region).getByText(term).nextSibling.textContent;
+    const items = within(region).getAllByRole("listitem");
+    const entry = (term) => items.find((li) => li.querySelector("strong").textContent === `${term}.`).textContent;
     expect(entry("Local use")).toMatch(/only on your machine/);
     expect(entry("Claude as the grader")).toMatch(/including your prompt, to Anthropic/);
     expect(entry("Hosted models")).toMatch(/its own terms/);
-    for (const dd of region.querySelectorAll("dd")) expect(dd.textContent.length, dd.textContent).toBeLessThan(230);
+    for (const li of items) {
+      const text = li.textContent.slice(li.querySelector("strong").textContent.length);
+      expect(text.length, text).toBeLessThan(230);
+    }
+  });
+
+  it("is a plain list: each entry a bold term and its text, one under another (owner, 2026-12-17)", () => {
+    const { container } = renderPrivacy();
+    expect(container.querySelector("dl")).toBeNull();
+    for (const name of ["Privacy", "Terms"]) {
+      const list = within(screen.getByRole("region", { name })).getByRole("list");
+      expect(list).toHaveClass("plain-list");
+      for (const li of within(list).getAllByRole("listitem")) expect(li.firstElementChild.tagName).toBe("STRONG");
+    }
   });
 
   it("names every browser storage the app uses and the API-spend gate", () => {

@@ -4,12 +4,12 @@ export function pct(x) {
   return x === null || x === undefined ? "–" : `${Math.round(x * 100)}%`;
 }
 
-// "Claude Sonnet (Claude Code subagent, ...)" -> the model, plus ", local" for a local grader.
+// "Claude Sonnet (Claude Code subagent, ...)" -> the model; a local grader is "Local <model>".
 export function graderName(g) {
   if (!g) return g;
   const local = /probability judge/.test(g);
   const name = g.replace(/\s*\(.*?\)\s*/g, " ").replace(/\s*probability judge\s*/, " ").trim();
-  return local ? `${name}, local` : name;
+  return local ? `Local ${name}` : name;
 }
 
 // The Scan page's Guard step: the adopted rules' pre-registered result, with counts. Unadopted or unmeasured rules
