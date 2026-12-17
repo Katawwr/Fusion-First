@@ -14,6 +14,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - On the Trust and Use pages, a study or section whose charts or code differ in form or size from its neighbours' takes
   a row of its own: two charts of different kinds, or a file to copy beside short commands, stand one under the other
   in one centred column.
+- The README says what Fusion tests and how it works, lists each registered study with its registration and result,
+  and cites its sources. The guard's options are folded under one line, and the license is the LICENSE file.
 
 ### Fixed
 

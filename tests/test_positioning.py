@@ -32,7 +32,10 @@ def test_the_readme_shows_the_site_then_how_to_use_it():
     assert text.rindex('<a href="https://fusion-first-testing.com">', 0, shot) < shot < text.index("## Use")
     mcp = text[text.index("**MCP**"):]
     assert "guardrail_snippet" in mcp[:300]
-    assert text.rstrip().endswith("## License MIT") and (ROOT / "LICENSE").read_text(encoding="utf-8").startswith("MIT License")
+    # The LICENSE file is the license; the README links it from its badge and has no section of its own (owner,
+    # 2026-12-17).
+    assert "## License" not in text and (ROOT / "LICENSE").read_text(encoding="utf-8").startswith("MIT License")
+    assert '<a href="LICENSE"><img alt="License: MIT"' in text
 
 
 @pytest.mark.unit
@@ -42,7 +45,7 @@ def test_the_readme_gives_a_reviewer_a_path_before_any_detail():
     registered studies sit after Use; every command uses the installed `fusion` entry point."""
     text = (ROOT / "README.md").read_text(encoding="utf-8").replace("\r\n", "\n")
     order = [text.index(h) for h in ("\n## Start here\n", "\n## Verify a real run\n", "\n## Use\n",
-                                     "\n## Registered studies\n", "\n## License\n")]
+                                     "\n## Registered studies\n", "\n## References\n")]
     assert order == sorted(order)
     start = text.split("\n## Start here\n")[1].split("\n## ")[0]
     for link in ("docs/CASE_STUDY.md", "TRUST_REPORT.md", "evals/validation/v1/PREREG_LEDGER.md",
