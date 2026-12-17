@@ -63,13 +63,13 @@ describe("Trust page", () => {
     expect(charts.length).toBeGreaterThan(5); // the prompt fix adds a panel per experiment
   });
 
-  it("states the limits", () => {
+  it("states the limits as a plain list (owner, 2026-12-17)", () => {
     renderTrust();
     const region = screen.getByRole("region", { name: "Limits" });
-    for (const { term, text } of limitations(evidence)) {
-      expect(within(region).getByText(term)).toBeInTheDocument();
-      expect(within(region).getByText(text)).toBeInTheDocument();
-    }
+    expect(region.querySelector("dl")).toBeNull();
+    const items = [...region.querySelectorAll("ul.plain-list > li")];
+    expect(items.map((li) => li.firstElementChild.textContent)).toEqual(limitations(evidence).map((l) => `${l.term}.`));
+    limitations(evidence).forEach(({ text }, i) => expect(items[i]).toHaveTextContent(text));
   });
 
   it("leaves out a section with no study in the evidence", () => {

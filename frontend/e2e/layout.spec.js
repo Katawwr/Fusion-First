@@ -198,3 +198,40 @@ test("every Use section is one centred column of commands, all as wide as each o
     expect(found, `at ${width}`).toEqual({ everySection: true, oneWidth: true, stacked: true, full: true, centred: true, targets: 4 });
   }
 });
+
+test("rows of studies sit as far apart as sections do (owner, 2026-12-17)", async ({ page }) => {
+  for (const path of ["/trust", "/"]) {
+    await page.goto(path);
+    for (const width of [1440, 820, 390]) {
+      await page.setViewportSize({ width, height: 1000 });
+      const gaps = await page.evaluate(() => {
+        const bottom = (study) => Math.max(...[...study.children].map((c) => c.getBoundingClientRect().bottom));
+        const rowsOf = (section) => {
+          const rows = [];
+          for (const study of section.querySelectorAll(".study")) {
+            const top = study.getBoundingClientRect().top;
+            const row = rows.find((r) => Math.abs(r.top - top) <= 2);
+            if (row) row.bottom = Math.max(row.bottom, bottom(study));
+            else rows.push({ top, bottom: bottom(study) });
+          }
+          return rows.sort((a, b) => a.top - b.top);
+        };
+        const sections = [...document.querySelectorAll("main section.doc-section")];
+        const between = [];
+        const within = [];
+        sections.forEach((section, i) => {
+          const rows = rowsOf(section);
+          rows.slice(1).forEach((row, j) => within.push(Math.round(row.top - rows[j].bottom)));
+          const next = sections[i + 1];
+          if (rows.length && next) {
+            between.push(Math.round(next.querySelector(".doc-h2").getBoundingClientRect().top - rows.at(-1).bottom));
+          }
+        });
+        return { between, within };
+      });
+      expect(gaps.between.length, `${path} at ${width}`).toBeGreaterThan(0);
+      const apart = Math.min(...gaps.between);
+      expect(gaps.within.filter((g) => g < apart - 2), `${path} at ${width}: sections ${apart}px apart`).toEqual([]);
+    }
+  }
+});

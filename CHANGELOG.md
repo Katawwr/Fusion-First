@@ -22,6 +22,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
   read "Configured Llama Guard 3", and a chart gives its size as "(n = 148)". A browser test holds the rule.
 - The Use page is one centred column, every command as wide as the next. The targets are a plain list in
   Model/Workflow, each opening with the string to pass, then what it needs and which web app option to pick.
+- Rows of studies sit as far apart as sections do, and the Trust page's Limits is a plain list. The home page's results
+  end with their studies; the header links to Trust and GitHub.
 
 ### Fixed
 

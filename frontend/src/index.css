@@ -21,6 +21,8 @@
   --page: 110rem;
   --column-gap: clamp(2rem, 3.5vw, 4rem);
   --scan-column: 52rem; /* every Scan step, and its step bar */
+  --section-space: clamp(2.75rem, 7vw, 4rem); /* above a section's rule */
+  --section-pad: 2.25rem; /* below it, to the title; rows of studies sit the two apart (owner, 2026-12-17) */
 
   /* surfaces, deep desaturated indigo, not black */
   --bg: #131419;
@@ -352,8 +354,8 @@ button {
 }
 
 .doc-section {
-  margin-top: clamp(2.75rem, 7vw, 4rem);
-  padding-top: 2.25rem;
+  margin-top: var(--section-space);
+  padding-top: var(--section-pad);
   border-top: 1px solid var(--border);
   scroll-margin-top: 3.5rem;
 }
@@ -477,7 +479,7 @@ a.text-link {
   }
 }
 .studies {
-  margin-bottom: -3rem; /* the last row needs no space below it: see .study */
+  margin-bottom: calc(-1 * (var(--section-space) + var(--section-pad))); /* the last row needs no space below it: see .study */
 }
 .terms dt {
   font-weight: 600;
@@ -575,7 +577,7 @@ a.text-link {
   display: grid;
   grid-row: span 4;
   grid-template-rows: subgrid;
-  padding-bottom: 3rem;
+  padding-bottom: calc(var(--section-space) + var(--section-pad)); /* as far as the next section's title */
   text-align: center;
 }
 .study--wide {

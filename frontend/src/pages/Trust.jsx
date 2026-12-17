@@ -1,7 +1,7 @@
 import React from "react";
 import { Helmet } from "react-helmet-async";
 import committed from "../content/evidence.json";
-import { Doc, DocHeader, DocSection, PageNav, Terms } from "../components/doc";
+import { Doc, DocHeader, DocSection, PageNav, PlainList } from "../components/doc";
 import { Study } from "../components/doc/Study";
 import { DiscordantPairs, FixChanges, GraderVsBaselines, GuardTradeoff } from "../components/trust/charts";
 import { limitations } from "../lib/overview";
@@ -85,7 +85,7 @@ export default function Trust({ evidence = committed }) {
       ))}
 
       <DocSection id="limits" title="Limits">
-        <Terms items={limitations(evidence)} />
+        <PlainList items={limitations(evidence)} />
       </DocSection>
     </Doc>
   );

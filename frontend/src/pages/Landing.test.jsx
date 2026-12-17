@@ -74,13 +74,14 @@ describe("Overview page", () => {
     expect(screen.getByText("Prove").nextSibling).toHaveTextContent(/pre-registered set their pass mark before scoring, and a miss is reported/);
   });
 
-  it("links to the demo, the local setup, every result and the full report", () => {
+  it("links to the demo, the local setup and the evidence, with no buttons under the results (owner, 2026-12-17)", () => {
     renderLanding();
     expect(screen.getByRole("link", { name: "Run Demo" })).toHaveAttribute("href", "/scan");
     expect(screen.getAllByRole("link", { name: "Run Locally" })[0]).toHaveAttribute("href", "/use#local");
     expect(screen.getByRole("link", { name: /Evidence/ })).toHaveAttribute("href", "/trust");
-    expect(screen.getByRole("link", { name: "All Results" })).toHaveAttribute("href", "/trust");
-    expect(screen.getByRole("link", { name: "Full Report on GitHub" }).getAttribute("href")).toMatch(/TRUST_REPORT\.md$/);
+    expect(screen.queryByRole("link", { name: "All Results" })).toBeNull(); // the header links to Trust and GitHub
+    expect(screen.queryByRole("link", { name: "Full Report on GitHub" })).toBeNull();
+    expect(screen.getByRole("region", { name: "Results" }).querySelector(".actions")).toBeNull();
   });
 
   it("keeps a space between words and inline code", () => {

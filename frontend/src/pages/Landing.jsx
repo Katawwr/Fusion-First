@@ -8,7 +8,7 @@ import { Doc, DocHeader, DocSection, Terms } from "../components/doc";
 import { Steps } from "../components/doc/RunLocally";
 import { Bars, Study } from "../components/doc/Study";
 import { headline, limitations } from "../lib/overview";
-import { HOME_STUDIES, reportLink, studies } from "../lib/studies";
+import { HOME_STUDIES, studies } from "../lib/studies";
 
 // Every number is rendered from the generated evidence (content/evidence.json); the page source carries none.
 
@@ -150,14 +150,6 @@ export default function Landing() {
             {HOME_STUDIES.filter((id) => all[id]).map((id) => (
               <Study key={id} study={all[id]} />
             ))}
-          </div>
-          <div className="actions">
-            <Link to="/trust" className="action">
-              All Results
-            </Link>
-            <a href={reportLink()} target="_blank" rel="noopener noreferrer" className="action">
-              Full Report on GitHub
-            </a>
           </div>
         </DocSection>
 
