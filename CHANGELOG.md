@@ -5,6 +5,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.15] - 2026-12-17
+
 ### Changed
 
 - The web app is shorter and uses the width of the window, with one frame and one look on every page. The overview shows
