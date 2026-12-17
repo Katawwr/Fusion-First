@@ -110,4 +110,10 @@ describe("Use page", () => {
     for (const g of graders) expect(g).toMatch(/^--grader (claude-cli|host)/);
     expect(JSON.stringify(content)).not.toMatch(/grader[^."]*local model/i);
   });
+
+  it("stacks a section where a file to copy sits beside short commands (owner, 2026-12-17)", () => {
+    const { container } = renderUse();
+    const stacked = [...container.querySelectorAll(".steps--stack")].map((el) => el.closest("section").id);
+    expect(stacked).toEqual(["guard", "models"]);
+  });
 });

@@ -77,4 +77,13 @@ describe("Trust page", () => {
     expect(headings(2)).not.toContain("Grader Accuracy");
     expect(headings(2)).toContain("Attacks Stopped");
   });
+
+  it("gives a row of its own to a study whose charts differ in form or fill from its neighbours' (owner, 2026-12-17)", () => {
+    const { container } = renderTrust();
+    const ids = (selector) =>
+      [...container.querySelectorAll(selector)].map((el) => el.closest(".study").querySelector("h3").id.replace("study-", ""));
+    expect(ids(".study--wide")).toEqual(["detectors", "llama_guard", "grader", "content_stage", "prompt_fix"]);
+    expect(ids(".study-charts--stack")).toEqual(["llama_guard", "grader"]); // one centred column, one chart under the other
+    expect(container.querySelector("#grader .studies")).toHaveClass("studies--2");
+  });
 });

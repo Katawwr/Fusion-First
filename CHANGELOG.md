@@ -11,6 +11,9 @@ and versions follow [Semantic Versioning](https://semver.org/).
   four results as charts in place of a results table. The Trust page gives each study one result, its charts and a link
   to the full study; the tables, the tests behind each verdict and the study limits are in the Trust Report. A command
   too long for its box wraps between words instead of running out of sight.
+- On the Trust and Use pages, a study or section whose charts or code differ in form or size from its neighbours' takes
+  a row of its own: two charts of different kinds, or a file to copy beside short commands, stand one under the other
+  in one centred column.
 
 ### Fixed
 

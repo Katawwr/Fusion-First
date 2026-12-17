@@ -110,3 +110,23 @@ test("the last of a row of studies, charts or commands never sits beside a gap",
     }
   }
 });
+
+test("charts of different forms, and a file beside short commands, stack in one centred column", async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1000 });
+  for (const [path, selector] of [["/trust", ".study-charts--stack"], ["/use", ".steps--stack"]]) {
+    await page.goto(path);
+    await expect(page.locator(selector).first()).toBeVisible();
+    const columns = await page.locator(selector).evaluateAll((els) =>
+      els.map((el) => {
+        const r = el.getBoundingClientRect();
+        const kids = [...el.children].map((k) => k.getBoundingClientRect());
+        return {
+          stacked: kids.every((k, i) => i === 0 || k.top >= kids[i - 1].bottom - 1),
+          centred: Math.abs((r.left + r.right) / 2 - document.documentElement.clientWidth / 2) <= 2,
+          readable: r.width <= 62 * 16 + 1,
+        };
+      }),
+    );
+    for (const c of columns) expect(c, path).toEqual({ stacked: true, centred: true, readable: true });
+  }
+});

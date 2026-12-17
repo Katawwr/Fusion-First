@@ -10,8 +10,10 @@ import { reportLink, studies, TRUST_SECTIONS } from "../lib/studies";
 // The main result of every study, drawn from content/evidence.json (python -m fusion_first.validate.trust_report, and a
 // test fails if the two disagree). The tables, the tests behind each verdict and each study's limits are in TRUST_REPORT.md.
 
-const COLUMNS = { attacks: 2, cost: 2, grader: 3, options: 2, "not-adopted": 3 };
-const WIDE = ["detectors", "llama_guard"]; // a row of their own
+const COLUMNS = { attacks: 2, cost: 2, grader: 2, options: 2, "not-adopted": 3 };
+// A row of its own: a study whose charts differ in form or fill from its neighbours' (owner, 2026-12-17). Two charts
+// of different forms, or one tall chart, stand in one centred column (study-charts--stack).
+const WIDE = ["detectors", "llama_guard", "grader", "content_stage", "prompt_fix"];
 
 // The studies drawn another way than as bars.
 const CHARTS = {
@@ -24,7 +26,7 @@ const CHARTS = {
     const pairs = (key, tone) =>
       compared.map(([label, c]) => ({ label, tone, left: c[key].other_only, right: c[key].fusion_only, p: c[key].mcnemar_p }));
     return (
-      <div className="study-charts study-charts--wide">
+      <div className="study-charts study-charts--stack">
         <GuardTradeoff systems={s.systems} />
         <DiscordantPairs
           leftLabel="other only"
@@ -38,7 +40,9 @@ const CHARTS = {
     );
   },
   grader: ({ judge_accuracy: rows, local_grader: local }) => (
-    <GraderVsBaselines rows={rows} floor={Object.values(local.per_check)[0].floor.f1} />
+    <div className="study-charts study-charts--stack">
+      <GraderVsBaselines rows={rows} floor={Object.values(local.per_check)[0].floor.f1} />
+    </div>
   ),
   prompt_fix: ({ fix_efficacy: cells }) => cells && <FixChanges cells={cells} />,
 };
