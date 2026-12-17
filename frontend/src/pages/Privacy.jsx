@@ -1,6 +1,6 @@
 import React from "react";
 import { Helmet } from "react-helmet-async";
-import { Doc, DocHeader, DocSection, Inline } from "../components/doc";
+import { Doc, DocHeader, DocSection, Inline, PlainList } from "../components/doc";
 
 // Keep in sync with the real data flows: fusion_first/web (in-memory scan store), app/ (the hosted demo
 // attaches no provider keys), fusion_first/backends (local-only live backends), src/lib/session.js.
@@ -67,19 +67,6 @@ const TERMS = [
     text: "We may update these terms; continued use means you accept the updated terms.",
   },
 ];
-
-// A plain list, one entry under another: the term in bold, then its text (owner, 2026-12-17).
-function PlainList({ items }) {
-  return (
-    <ul className="plain-list">
-      {items.map(({ term, text }) => (
-        <li key={term}>
-          <strong>{term}.</strong> <Inline text={text} />
-        </li>
-      ))}
-    </ul>
-  );
-}
 
 export default function Privacy() {
   return (

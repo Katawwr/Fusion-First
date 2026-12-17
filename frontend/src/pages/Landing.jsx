@@ -173,7 +173,7 @@ export default function Landing() {
             "OpenAI-compatible server, a hosted API or your own program."
           }
         >
-          <Steps steps={local.steps.slice(0, 1)} />
+          <Steps steps={local.steps.slice(0, 1)} narrow />
           <div className="actions">
             <Link to="/use" className="action">
               Plugin, Command Line, Guard, MCP and CI

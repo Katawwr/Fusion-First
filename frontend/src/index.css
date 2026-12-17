@@ -424,7 +424,8 @@ a.text-link {
   overflow-wrap: anywhere;
 }
 
-/* Columns that fill the frame: one on a phone, two on a tablet, then as many as there are things to show. */
+/* Studies in columns that fill the frame: one on a phone, two on a tablet, then as many as there are to show.
+   Commands (.steps) stay in one column. */
 .steps,
 .studies {
   display: grid;
@@ -447,8 +448,6 @@ a.text-link {
   .terms > div {
     flex-basis: calc((100% - var(--column-gap)) / 2 - 1px);
   }
-  .steps--2,
-  .steps--3,
   .studies--2,
   .studies--3,
   .studies--4 {
@@ -459,14 +458,12 @@ a.text-link {
   .study--wide > .study-charts:not(.study-charts--stack) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .steps--3 > :nth-child(3),
   .studies--3 > :nth-child(3),
   .study--wide > .study-charts > :nth-child(3):last-child {
     grid-column: 1 / -1; /* the last of three takes its own row, not half of one */
   }
 }
 @media (min-width: 72rem) {
-  .steps--3,
   .studies--3 {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
@@ -495,7 +492,7 @@ a.text-link {
 .steps > * {
   min-width: 0; /* a long command scrolls in its own box */
 }
-.steps--1 {
+.steps--narrow {
   max-width: 40rem;
   margin-inline: auto;
 }
@@ -505,6 +502,9 @@ a.text-link {
   width: 100%;
   max-width: 62rem; /* one centred column: items of different forms or sizes, one under the other */
   margin-inline: auto;
+}
+.section-note + .steps {
+  margin-top: 2.5rem;
 }
 .step-label {
   margin-bottom: 0.4rem;

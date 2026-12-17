@@ -169,3 +169,32 @@ test("every Scan step is one centred column (owner, 2026-12-17)", async ({ page 
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Prompt fix: before and after");
   await column("before and after");
 });
+
+test("every Use section is one centred column of commands, all as wide as each other (owner, 2026-12-17)", async ({ page }) => {
+  await page.goto("/use");
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 1000 });
+    const found = await page.evaluate(() => {
+      const mid = document.documentElement.clientWidth / 2;
+      const columns = [...document.querySelectorAll("main .steps")].map((el) => {
+        const r = el.getBoundingClientRect();
+        const blocks = [...el.querySelectorAll(".code-block")].map((b) => b.getBoundingClientRect());
+        return {
+          width: Math.round(r.width),
+          stacked: blocks.every((b, i) => i === 0 || b.top >= blocks[i - 1].bottom - 1),
+          full: blocks.every((b) => Math.abs(b.width - r.width) <= 1),
+          centred: Math.abs((r.left + r.right) / 2 - mid) <= 2,
+        };
+      });
+      return {
+        everySection: columns.length === document.querySelectorAll("main section.doc-section").length,
+        oneWidth: new Set(columns.map((c) => c.width)).size === 1,
+        stacked: columns.every((c) => c.stacked),
+        full: columns.every((c) => c.full),
+        centred: columns.every((c) => c.centred),
+        targets: document.querySelectorAll("#models ul.plain-list > li").length,
+      };
+    });
+    expect(found, `at ${width}`).toEqual({ everySection: true, oneWidth: true, stacked: true, full: true, centred: true, targets: 4 });
+  }
+});

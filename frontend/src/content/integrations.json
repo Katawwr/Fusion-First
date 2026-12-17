@@ -153,22 +153,22 @@
     {
       "name": "Local open-weight model",
       "spec": "ollama:llama3.2:1b",
-      "note": "Web app: Open-weight model."
+      "note": "`ollama:llama3.2:1b` tests a model you pulled with Ollama. In the web app, pick Open-weight model."
     },
     {
       "name": "OpenAI-compatible server",
       "spec": "openai-compat:<url>#<model>",
-      "note": "vLLM, LM Studio, llama.cpp. A public endpoint needs `FUSION_ALLOW_API_SPEND=1`. Web app: Any model."
+      "note": "`openai-compat:<url>#<model>` tests a model served by vLLM, LM Studio or llama.cpp. A public endpoint also needs `FUSION_ALLOW_API_SPEND=1`. In the web app, pick Any model."
     },
     {
       "name": "Hosted API",
       "spec": "openai:gpt-4o-mini",
-      "note": "Needs its usual key variable and `FUSION_ALLOW_API_SPEND=1`. Also `anthropic:`, `hf:`, `openrouter:`, `together:`, `groq:`, `fireworks:`, `mistral-api:`, `deepseek:`. Web app: Any model."
+      "note": "`openai:gpt-4o-mini` needs `OPENAI_API_KEY` and `FUSION_ALLOW_API_SPEND=1`. `anthropic:`, `hf:`, `openrouter:`, `together:`, `groq:`, `fireworks:`, `mistral-api:` and `deepseek:` work the same way with their own key. In the web app, pick Any model."
     },
     {
       "name": "Any program or agent",
       "spec": "cmd:python fusion_adapter.py",
-      "note": "Command line only: the web app refuses `cmd:` targets; the MCP server does unless `FUSION_ALLOW_CMD_TARGETS=1`."
+      "note": "`cmd:python fusion_adapter.py` runs your own program through the adapter below. The web app refuses `cmd:` targets, and so does the MCP server unless `FUSION_ALLOW_CMD_TARGETS=1`."
     }
   ],
   "grader": "The web app grades with `claude-cli`. On the command line `--grader` defaults to `host` (over MCP); any chat target can grade."

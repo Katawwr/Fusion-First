@@ -72,6 +72,19 @@ export function Terms({ items }) {
   );
 }
 
+// A plain list, one entry under another: the term in bold, then its text (owner, 2026-12-17).
+export function PlainList({ items }) {
+  return (
+    <ul className="plain-list">
+      {items.map(({ term, text }) => (
+        <li key={term}>
+          <strong>{term}.</strong> <Inline text={text} />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export const LONG_CODE = 20; // lines: more than that scrolls in its own box
 
 // A line too long for its box wraps between words and hangs from its own indentation, so it still reads as one line.

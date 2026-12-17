@@ -29,16 +29,15 @@ export default function Use() {
 
       {content.sections.map((s) => (
         <DocSection key={s.id} id={s.id} title={s.title} badge={s.badge}>
-          <Steps steps={s.steps} />
-          {s.id === "local" && (
+          {s.id === "models" && (
             <>
-              <h3 className="doc-h3">Targets</h3>
               <Targets />
               <p className="section-note">
                 <Inline text={content.grader} />
               </p>
             </>
           )}
+          <Steps steps={s.steps} />
         </DocSection>
       ))}
     </Doc>

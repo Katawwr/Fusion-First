@@ -1,16 +1,15 @@
 import React from "react";
 import content from "../../content/integrations.json";
-import { Code, Inline, Terms } from "./index";
+import { Code, Inline, PlainList } from "./index";
 
 // Commands and spec strings come from integrations.json, which tests/test_docs_commands.py parses with
 // the real CLI.
 
-// A file to copy beside short commands: the steps stack in one centred column, not side by side (owner, 2026-12-17).
-const FILE = 10; // lines: more than that is a file to copy, not a command
-export function Steps({ steps }) {
-  const stacked = steps.length > 1 && steps.some((s) => s.code.split("\n").length > FILE);
+// One centred column: every command under the one before, each as wide as the column (owner, 2026-12-17). A lone
+// command on another page can sit narrower.
+export function Steps({ steps, narrow = false }) {
   return (
-    <div className={`steps steps--${stacked ? "stack" : steps.length > 3 ? 2 : steps.length}`}>
+    <div className={`steps ${narrow ? "steps--narrow" : "steps--stack"}`}>
       {steps.map((step) => (
         <div key={step.label}>
           <p className="step-label">
@@ -23,21 +22,7 @@ export function Steps({ steps }) {
   );
 }
 
-// What a scan can be pointed at, each with its spec and what it needs.
+// What a scan can be pointed at: each entry opens with the string to pass, then says what it needs.
 export function Targets() {
-  return (
-    <Terms
-      items={content.targets.map((t) => ({
-        term: t.name,
-        text: (
-          <>
-            <code className="inline-code text-app-text">{t.spec}</code>
-            <p className="mt-2">
-              <Inline text={t.note} />
-            </p>
-          </>
-        ),
-      }))}
-    />
-  );
+  return <PlainList items={content.targets.map((t) => ({ term: t.name, text: t.note }))} />;
 }

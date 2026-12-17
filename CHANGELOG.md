@@ -20,6 +20,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
   is a plain list.
 - No short phrase split by a comma on the site or the report card: the last Trust section is "Not Adopted", labels
   read "Configured Llama Guard 3", and a chart gives its size as "(n = 148)". A browser test holds the rule.
+- The Use page is one centred column, every command as wide as the next. The targets are a plain list in
+  Model/Workflow, each opening with the string to pass, then what it needs and which web app option to pick.
 
 ### Fixed
 
