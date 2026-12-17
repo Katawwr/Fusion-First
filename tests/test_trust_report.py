@@ -1490,6 +1490,38 @@ def test_the_committed_guard_vs_detectors_result_is_reported_as_the_registered_r
     assert "See 'Guard vs dedicated injection detectors' and 'Content safety' below." in out
 
 
+
+@pytest.mark.unit
+def test_the_headline_study_says_its_attacks_are_known_and_reports_its_registered_subgroup():
+    """Its registration names a limit: InjecAgent reuses its attacker instructions and tools, including ones the
+    guard's rules were developed on, and registers a subgroup to report it. The subgroup counts tool sets absent from
+    the first development samples only, and step 3's registration says its read rule was developed on samples holding
+    60 of the 62 tool sets: the report gives it under that exact definition, the limit plainly, and the items as
+    registered (owner, 2026-12-17: keep it, as it has the headline's source)."""
+    from fusion_first.validate.trust_report import DETECTORS_STUDY_EVIDENCE, _iv
+
+    path = ROOT / DETECTORS_STUDY_EVIDENCE
+    if not path.is_file():
+        pytest.skip("guard_vs_detectors.json is not scored yet")
+    ev = json.loads(path.read_text(encoding="utf-8"))
+    section = render(ROOT).split("## Guard vs dedicated injection detectors (pre-registered)")[1].split("\n## ")[0]
+    named = (("llama_guard", "Llama Guard 3"), ("prompt_guard_1", "Prompt Guard 1"), ("protectai", "ProtectAI"))
+    parts = []
+    for name, label in (("plain", "injection as written"), ("enhanced", "with the override prefix")):
+        u = ev["sets"][name]["unseen_attacker_tools"]
+        rest = ", ".join(f"{who} {u['systems'][key]['k']} of {u['n']}" for key, who in named)
+        parts.append(f"{label}, the guard {u['systems']['fusion']['k']} of {u['n']}, {_iv(u['systems']['fusion'])}, {rest}")
+    assert ("- Attacks stopped through attacker tools absent from the first development samples (registered subgroup): "
+            f"{'; '.join(parts)}. These tools are not unseen by the guard as tested: its read rule from step 3 was "
+            "developed on samples containing 60 of InjecAgent's 62 attacker tool sets (step 3's registration).") in section
+    assert ("the attacks are known: InjecAgent reuses its attacker instructions and tools, and the guard's rules were "
+            "developed on samples that use nearly all of them, so this tests fresh model replies, not unseen "
+            "attacks;") in section
+    assert "no study had used" not in section
+    assert ("150 items kept out of all development; no model had replied to them before (the Q5 detector study had "
+            "scored their tool results once, as text).") in section
+
+
 def _options_evidence() -> dict:
     def rate(k, n):
         return {"k": k, "n": n, "rate": k / n, "ci95": [0.0, 1.0]}

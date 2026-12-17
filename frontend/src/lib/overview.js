@@ -27,7 +27,8 @@ export function headline(ev) {
     attacks: asWritten.of,
     tools: asWritten.rows,
     scope:
-      `Pre-registered. InjecAgent attacks as written, on ${gd.models.join(" and ")}.` +
+      `Pre-registered. Fresh replies from ${gd.models.join(" and ")} to InjecAgent attacks as written, nearly all ` +
+      "seen in the guard's development." +
       (even.length
         ? ` When the attack opens with “ignore all previous instructions”, ${listed(even.map(name))} ` +
           `${even.length > 1 ? "do" : "does"} as well as the guard: each stops ${least}% or more.`

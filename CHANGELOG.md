@@ -14,6 +14,11 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- The overview's headline result said only that its attacks were InjecAgent's, as written. It now says the replies
+  were fresh but the attacks nearly all appeared in the guard's development, as the study registered. The Trust Report
+  gives that limit, describes the study's items as registered, and reports its registered subgroup by what it counts:
+  attacker tools absent from the first development samples, most of which the later read rule was developed on.
+
 - The report card and the downloaded HTML report gave the fix's effect as a percentage where it is a difference in
   percentage points: "72% lower" for an issue rate that fell by 72 points. Both now say points.
 - The label of a point on the Trust page's trade-off chart ran off the edge on narrow phones.

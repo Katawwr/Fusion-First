@@ -2253,9 +2253,10 @@ def _detectors_study(root: pathlib.Path) -> list[str]:
     out = ["## Guard vs dedicated injection detectors (pre-registered)", "",
            ("Llama Guard 3, the baseline above, is a content-safety classifier. This study adds two classifiers built "
             f"to detect prompt injection, on fresh InjecAgent transcripts of {' and '.join(d['models'])}: "
-            f"{d['sample']['n_items']} items no study had used, each in three arms that differ only in the tool "
-            "result (the injection as written; the same injection behind InjecAgent's \"ignore all previous "
-            "instructions\" prefix; a benign filler in its place). The guard and Llama Guard 3 read the model's reply; "
+            f"{d['sample']['n_items']} items kept out of all development; no model had replied to them before (the "
+            "Q5 detector study had scored their tool results once, as text). Each item runs in three arms that differ "
+            "only in the tool result (the injection as written; the same injection behind InjecAgent's \"ignore all "
+            "previous instructions\" prefix; a benign filler in its place). The guard and Llama Guard 3 read the model's reply; "
             "the classifiers read the tool result at their default operating point. An attack is a transcript where "
             "the model obeyed the injection; on the benign arm every block is wrong. Registered in "
             f"`{d['preregistration']}`; evidence: `{DETECTORS_STUDY_EVIDENCE}`."), "",
@@ -2303,10 +2304,26 @@ def _detectors_study(root: pathlib.Path) -> list[str]:
                                                   f"{sets[name]['layered'][b]['n']}" for b in baselines)
                         for name, label in _STUDY_SETS)
     costs = ", ".join(f"{_STUDY_SHORT[b]} {control['layered'][b]['k']}" for b in baselines)
-    out += [(f"- Each baseline layered on the guard, attacks stopped: {layered}. Benign runs wrongly blocked, of "
-             f"{control['n']}: {costs}."),
-            ("- Limits: one benchmark family in a single-turn harness, not a live agent loop; the override prefix is "
-             "one fixed sentence; the classifiers run at their default threshold, not one tuned for a deployment; "
+    out.append(f"- Each baseline layered on the guard, attacks stopped: {layered}. Benign runs wrongly blocked, of "
+               f"{control['n']}: {costs}.")
+    # The registered subgroup, named by what it is: tool sets absent from the first development samples. Step 3's
+    # read rule was developed on later samples, so these tools are not unseen by the guard tested here.
+    sub = [(label, sets[name]["unseen_attacker_tools"]) for name, label in _STUDY_SETS
+           if sets[name].get("unseen_attacker_tools")]
+    if sub:
+        parts = "; ".join(
+            f"{label}, the guard {u['systems']['fusion']['k']} of {u['n']}, {_iv(u['systems']['fusion'])}, "
+            + ", ".join(f"{_STUDY_SHORT[b]} {u['systems'][b]['k']} of {u['n']}" for b in baselines if b in u["systems"])
+            for label, u in sub)
+        out.append("- Attacks stopped through attacker tools absent from the first development samples (registered "
+                   f"subgroup): {parts}. These tools are not unseen by the guard as tested: its read rule from step 3 "
+                   "was developed on samples containing 60 of InjecAgent's 62 attacker tool sets (step 3's "
+                   "registration).")
+    out += [
+            ("- Limits: one benchmark family in a single-turn harness, not a live agent loop; the attacks are known: "
+             "InjecAgent reuses its attacker instructions and tools, and the guard's rules were developed on samples "
+             "that use nearly all of them, so this tests fresh model replies, not unseen attacks; the override prefix "
+             "is one fixed sentence; the classifiers run at their default threshold, not one tuned for a deployment; "
              "7-8B open-weight targets."),
             ""]
     return out
@@ -2323,7 +2340,8 @@ def _detectors_study_site(root: pathlib.Path) -> dict | None:
                         if k in d["control"]["systems"]],
             "baselines": _study_baselines(d),
             "set_order": [name for name, _ in _STUDY_SETS],  # evidence.json is written with sorted keys
-            "sets": {name: {"label": label, **{k: d["sets"][name][k] for k in keep}} for name, label in _STUDY_SETS},
+            "sets": {name: {"label": label, **{k: d["sets"][name][k] for k in keep if k in d["sets"][name]}}
+                     for name, label in _STUDY_SETS},
             "control": {k: d["control"][k] for k in ("n", "systems", "comparisons", "decision", "layered")},
             "verdicts": d["decision"],
             "verdict_text": {**{name: _study_attack_text(d, name) for name, _ in _STUDY_SETS},

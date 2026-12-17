@@ -30,8 +30,11 @@ describe("headline", () => {
 
   it("says what was tested, and where other tools do as well", () => {
     const { scope } = headline(evidence);
-    expect(scope).toContain("InjecAgent");
-    for (const m of gd.models) expect(scope).toContain(m);
+    // The registration names it: InjecAgent reuses its attacks, and the guard was developed on nearly all of them.
+    expect(scope).toContain(
+      `Pre-registered. Fresh replies from ${gd.models.join(" and ")} to InjecAgent attacks as written, nearly all ` +
+        "seen in the guard's development.",
+    );
     const least = Math.min(...["fusion", "prompt_guard_1", "protectai"].map((k) => prefixed[k].point));
     expect(scope).toContain(
       "When the attack opens with “ignore all previous instructions”, Prompt Guard 1 and ProtectAI do as well as the guard: " +
